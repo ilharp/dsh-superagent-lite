@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Context } from '@deepseek-ai/cordis'
+import { Service, type Context } from '@deepseek-ai/cordis'
 import type { ImChatKey, ImMessageKey } from '@deepseek-ai/dsh-im'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
@@ -53,22 +53,32 @@ export const superagentLiteDomain = defineDomain({
 
 export type SuperagentLiteDomain = Domain<typeof superagentLiteDomain>
 
-/** Open-table wrapper around the `superagent_lite.workers` mapping. */
-export class WorkerStore {
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Durable Worker mapping store owned by the Superagent Lite plugin. */
+    superagentStore: WorkerStore
+  }
+}
+
+/** Open-table Service around the `superagent_lite.workers` mapping. */
+export class WorkerStore extends Service {
+  static inject = ['storageDomain']
+
   private domain: SuperagentLiteDomain | undefined
 
-  constructor(private readonly storage: Pick<Context['storageDomain'], 'open'>) {}
-
-  /** Open the storage domain and keep its worker table for synchronous reads. */
-  async open(): Promise<void> {
-    this.domain = await this.storage.open(superagentLiteDomain)
+  constructor(ctx: Context) {
+    super(ctx, 'superagentStore')
   }
 
-  /** Close the storage domain and release its handle. */
-  async close(): Promise<void> {
-    const domain = this.domain
-    this.domain = undefined
-    await domain?.close()
+  protected async [Service.init](): Promise<void> {
+    await this.ctx.effect(async () => {
+      const domain = await this.ctx.storageDomain.open(superagentLiteDomain)
+      this.domain = domain
+      return async () => {
+        this.domain = undefined
+        await domain.close()
+      }
+    }, 'superagent-lite: worker store')
   }
 
   /** Whether the storage domain is currently open. */

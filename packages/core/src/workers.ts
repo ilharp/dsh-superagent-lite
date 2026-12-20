@@ -1,16 +1,18 @@
 import { basename } from 'node:path'
-import type { Context } from '@deepseek-ai/cordis'
-import type { Agent, AgentRegistry, AgentStatus } from '@deepseek-ai/dsh-agent'
-import type { SessionController, SessionRequestId, SessionSummary } from '@deepseek-ai/dsh-api-session-controller'
+import { Service, type Context } from '@deepseek-ai/cordis'
+import type { Agent, AgentStatus } from '@deepseek-ai/dsh-agent'
+import type { SessionRequestId, SessionSummary } from '@deepseek-ai/dsh-api-session-controller'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ImApi, ImChatKey, ImMessageKey, ImSessionRecord } from '@deepseek-ai/dsh-im'
+import type { ImChatKey, ImMessageKey, ImSessionRecord } from '@deepseek-ai/dsh-im'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
-import type { WorkspaceId, WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { Config } from './config.ts'
 import { SuperagentError } from './errors.ts'
 import { escapeAttribute, WorkerNotifier } from './notices.ts'
 import { WorkerStore, type WorkerRecord } from './store.ts'
+import { registerPrompts } from './prompts.ts'
+import { applyTools } from './tools.ts'
 import { WorkspaceManager } from './workspace.ts'
 
 /** Maximum number of characters accepted in one `worker_report` call. */
@@ -70,20 +72,6 @@ export interface WorkerReportInput {
   text: string
 }
 
-/** Dependencies of the orchestrator; a Cordis Context supplies them in the plugin entry. */
-export interface SuperagentServiceDeps {
-  im: Pick<ImApi, 'sessions' | 'history'>
-  workspaces: Pick<WorkspaceRegistry, 'list' | 'get' | 'create' | 'archivedSessionIds'>
-  sessions: Pick<SessionController, 'create' | 'rename' | 'prompt' | 'cancel' | 'list'>
-  agents: Pick<AgentRegistry, 'get'>
-  storageDomain: Pick<Context['storageDomain'], 'open'>
-  logger: Pick<Context['logger'], 'info' | 'warn' | 'error'>
-  config: Config
-  now?: () => number
-  platform?: NodeJS.Platform
-  home?: string
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -93,48 +81,61 @@ function sessionIdOf(value: string): SessionId {
 }
 
 /** Worker mapping, role checks, Workspace resolution, and report/notice orchestration. */
-export class SuperagentService {
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Superagent Lite Worker orchestration service. */
+    superagentLite: SuperagentService
+  }
+}
+
+export class SuperagentService extends Service {
+  static inject = ['im', 'workspaceRegistry', 'sessionController', 'superagentStore', 'agents']
+  static Config = Config
+
   readonly store: WorkerStore
   readonly workspaces: WorkspaceManager
   readonly notifier: WorkerNotifier
+  private readonly home: Context
   private startChain: Promise<void> = Promise.resolve()
 
-  constructor(
-    private readonly deps: SuperagentServiceDeps,
-    private readonly config: Config = deps.config,
-  ) {
-    this.store = new WorkerStore(deps.storageDomain)
-    this.workspaces = new WorkspaceManager({
-      registry: deps.workspaces,
-      ...(deps.platform === undefined ? {} : { platform: deps.platform }),
-      ...(deps.home === undefined ? {} : { home: deps.home }),
-    })
-    this.notifier = new WorkerNotifier({
-      store: this.store,
-      im: deps.im,
-      agents: deps.agents,
-      logger: deps.logger,
-    })
+  constructor(ctx: Context, readonly config: Config) {
+    super(ctx, 'superagentLite')
+    this.home = ctx
+    this.store = ctx.superagentStore
+    this.workspaces = new WorkspaceManager(ctx.workspaceRegistry)
+    this.notifier = new WorkerNotifier(this.store, ctx.im, ctx.agents, ctx.logger)
   }
 
-  /** Open the durable mapping domain before any tool, prompt section, or event is served. */
-  async open(): Promise<void> {
-    await this.store.open()
-  }
-
-  /** Release the durable mapping domain. */
-  async close(): Promise<void> {
-    await this.store.close()
+  protected async [Service.init](): Promise<void> {
+    const ctx = this.home
+    ctx.on('session/event', (session, event) => {
+      this.onSessionEvent(session.id, event)
+    })
+    ctx.on('agent/status', ({ agent, status }) => {
+      this.onAgentStatus(agent, status)
+    })
+    ctx.on('agent/disposed', ({ agent }) => {
+      this.onAgentDisposed(agent)
+    })
+    ctx.inject(['tools'], (scoped) => {
+      applyTools(scoped, this, ctx.im)
+    })
+    ctx.inject(['systemPrompt'], (scoped) => {
+      registerPrompts(scoped, {
+        isRouter: sessionId => this.isRouter(sessionId),
+        isWorker: sessionId => this.isWorker(sessionId),
+      })
+    })
   }
 
   /** Whether one session id belongs to an official dispatcher Router. */
   isRouter(sessionId: SessionId): boolean {
-    return this.deps.im.sessions.of(sessionId)?.owner === 'dispatcher'
+    return this.home.im.sessions.of(sessionId)?.owner === 'dispatcher'
   }
 
   /** Whether one session id is a mapped Worker of this plugin. */
   isWorker(sessionId: SessionId): boolean {
-    return this.store.isOpen && this.store.has(sessionId)
+    return this.store.has(sessionId)
   }
 
   /** Forward a Worker Session event to the completion-notice observer. */
@@ -199,7 +200,7 @@ export class SuperagentService {
     if (prompt.trim() === '') {
       throw new SuperagentError('invalid_input', 'worker_start requires a non-empty prompt.')
     }
-    const trigger = this.deps.im.sessions.trigger(router.sessionId)
+    const trigger = this.home.im.sessions.trigger(router.sessionId)
     const explicitChat = input.chat?.trim() ?? ''
     const chatKey = explicitChat !== ''
       ? brandString<ImChatKey>(explicitChat)
@@ -242,7 +243,7 @@ export class SuperagentService {
     const resolved = await this.workspaces.resolve(input.workspace, { create: true })
     let sessionId: SessionId
     try {
-      const created = await this.deps.sessions.create({
+      const created = await this.home.sessionController.create({
         workspaceId: resolved.workspace.id,
         agentPreset: this.config.workerAgentPreset,
       })
@@ -258,10 +259,10 @@ export class SuperagentService {
     const requestedTitle = input.title?.trim()
     if (requestedTitle !== undefined && requestedTitle !== '') {
       try {
-        await this.deps.sessions.rename({ sessionId, title: requestedTitle })
+        await this.home.sessionController.rename({ sessionId, title: requestedTitle })
         title = requestedTitle
       } catch (error) {
-        this.deps.logger.warn('superagent-lite: could not rename Worker Session %s: %s', sessionId, errorMessage(error))
+        this.home.logger.warn('superagent-lite: could not rename Worker Session %s: %s', sessionId, errorMessage(error))
       }
     }
     const now = this.now()
@@ -286,7 +287,7 @@ export class SuperagentService {
       )
     }
     try {
-      await this.deps.sessions.prompt({
+      await this.home.sessionController.prompt({
         sessionId,
         requestId: brandString<SessionRequestId>(`worker-start:${sessionId}:${callId}`),
         mode: 'queue',
@@ -307,7 +308,7 @@ export class SuperagentService {
         updatedAt: promptedAt,
       }))
     } catch (error) {
-      this.deps.logger.warn('superagent-lite: could not record promptedAt for Worker Session %s: %s', sessionId, errorMessage(error))
+      this.home.logger.warn('superagent-lite: could not record promptedAt for Worker Session %s: %s', sessionId, errorMessage(error))
     }
     return {
       session_id: sessionId,
@@ -360,7 +361,7 @@ export class SuperagentService {
     }
     const record = this.ownedWorker(router, sessionIdOf(input.session_id))
     try {
-      await this.deps.sessions.prompt({
+      await this.home.sessionController.prompt({
         sessionId: record.sessionId,
         requestId: brandString<SessionRequestId>(`worker-send:${record.sessionId}:${callId}`),
         mode: 'queue',
@@ -381,7 +382,7 @@ export class SuperagentService {
         updatedAt: now,
       }))
     } catch (error) {
-      this.deps.logger.warn('superagent-lite: could not update Worker mapping %s after worker_send: %s', record.sessionId, errorMessage(error))
+      this.home.logger.warn('superagent-lite: could not update Worker mapping %s after worker_send: %s', record.sessionId, errorMessage(error))
     }
     return { accepted: true }
   }
@@ -389,9 +390,9 @@ export class SuperagentService {
   /** Cancel the running turn of a Worker owned by the calling Router; idle or cold Workers are a no-op. */
   async cancelWorker(input: WorkerCancelInput, router: ImSessionRecord): Promise<{ accepted: true }> {
     const record = this.ownedWorker(router, sessionIdOf(input.session_id))
-    if (this.deps.agents.get(record.sessionId) !== undefined) {
+    if (this.home.agents.get(record.sessionId) !== undefined) {
       try {
-        this.deps.sessions.cancel({ sessionId: record.sessionId })
+        this.home.sessionController.cancel({ sessionId: record.sessionId })
       } catch (error) {
         throw new SuperagentError(
           'cancel_failed',
@@ -415,21 +416,21 @@ export class SuperagentService {
         `worker_report.text has ${text.length} characters; the limit is ${MAX_REPORT_CHARS}. Write the full content to a file in the Workspace and include its absolute path in a shorter report.`,
       )
     }
-    const router = this.deps.im.sessions.get(worker.routerKey)
+    const router = this.home.im.sessions.get(worker.routerKey)
     if (router === undefined) {
       throw new SuperagentError(
         'router_unavailable',
         `the Router for this Worker (${worker.routerKey}) is not hosted right now; try again later.`,
       )
     }
-    const trigger = worker.triggerKey === undefined ? undefined : this.deps.im.history.get(worker.triggerKey)
+    const trigger = worker.triggerKey === undefined ? undefined : this.home.im.history.get(worker.triggerKey)
     const content: ContentBlock[] = [{
       type: 'text',
       text: `<im-chat key="${escapeAttribute(worker.chatKey)}" />\n`
         + `Worker ${worker.title === undefined ? worker.sessionId : `${worker.title} (${worker.sessionId})`} reported:\n${text}`,
     }]
     try {
-      await this.deps.im.sessions.deliver(worker.routerKey, {
+      await this.home.im.sessions.deliver(worker.routerKey, {
         id: `worker-report:${worker.sessionId}:${callId}`,
         mode: 'followup',
         content,
@@ -451,7 +452,7 @@ export class SuperagentService {
         updatedAt: now,
       }))
     } catch (error) {
-      this.deps.logger.warn('superagent-lite: could not record latestReport for Worker %s: %s', worker.sessionId, errorMessage(error))
+      this.home.logger.warn('superagent-lite: could not record latestReport for Worker %s: %s', worker.sessionId, errorMessage(error))
     }
     return { delivered: true }
   }
@@ -471,11 +472,11 @@ export class SuperagentService {
   }
 
   private countRunningWorkers(): number {
-    return this.store.all().filter(record => this.deps.agents.get(record.sessionId)?.status === 'running').length
+    return this.store.all().filter(record => this.home.agents.get(record.sessionId)?.status === 'running').length
   }
 
   private workspaceSummary(record: WorkerRecord): { id: string; title: string; path: string } {
-    const workspace = this.deps.workspaces.get(record.workspaceId)
+    const workspace = this.home.workspaceRegistry.get(record.workspaceId)
     if (workspace !== undefined) {
       return { id: workspace.id, title: workspace.title, path: workspace.path }
     }
@@ -483,8 +484,8 @@ export class SuperagentService {
   }
 
   private workerStatus(record: WorkerRecord, summaries: Map<SessionId, SessionSummary>): 'running' | 'idle' | 'unknown' {
-    if (this.deps.workspaces.archivedSessionIds.includes(record.sessionId)) return 'unknown'
-    const live = this.deps.agents.get(record.sessionId)
+    if (this.home.workspaceRegistry.archivedSessionIds.includes(record.sessionId)) return 'unknown'
+    const live = this.home.agents.get(record.sessionId)
     const summary = summaries.get(record.sessionId)
     if (summary?.running === true || live?.status === 'running') return 'running'
     if (summary?.agentAvailable === true || live !== undefined) return 'idle'
@@ -493,10 +494,10 @@ export class SuperagentService {
 
   private async summaries(signal: AbortSignal): Promise<Map<SessionId, SessionSummary>> {
     try {
-      const value = await this.deps.sessions.list({}, signal)
+      const value = await this.home.sessionController.list({}, signal)
       return new Map(value.items.map(item => [item.sessionId, item]))
     } catch (error) {
-      this.deps.logger.warn('superagent-lite: could not read Session summaries: %s', errorMessage(error))
+      this.home.logger.warn('superagent-lite: could not read Session summaries: %s', errorMessage(error))
       return new Map()
     }
   }
@@ -508,6 +509,6 @@ export class SuperagentService {
   }
 
   private now(): number {
-    return this.deps.now?.() ?? Date.now()
+    return Date.now()
   }
 }

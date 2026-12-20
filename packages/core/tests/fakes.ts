@@ -10,8 +10,7 @@ import type { ImApi, ImChatKey, ImDelivery, ImMessage, ImMessageKey, ImSessionRe
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { Workspace, WorkspaceId, WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { WorkerRecord, WorkerStore } from '../src/store.ts'
-import type { WorkerNotifierDeps } from '../src/notices.ts'
+import type { WorkerRecord } from '../src/store.ts'
 
 export const sid = (value: string): SessionId => brandString<SessionId>(value)
 export const wid = (value: string): WorkspaceId => brandString<WorkspaceId>(value)
@@ -256,13 +255,4 @@ export function fakeLogger(): Pick<Context['logger'], 'info' | 'warn' | 'error'>
     warn: () => {},
     error: () => {},
   } as unknown as Pick<Context['logger'], 'info' | 'warn' | 'error'>
-}
-
-export function notifierDeps(store: WorkerStore, im: FakeIm, agents: FakeAgents): WorkerNotifierDeps {
-  return {
-    store,
-    im: im.asIm(),
-    agents: agents.asAgents(),
-    logger: fakeLogger(),
-  }
 }

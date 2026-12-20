@@ -14,9 +14,8 @@ export interface WorkspaceResolution {
   created: boolean
 }
 
-/** Dependencies of the Workspace resolver. */
-export interface WorkspaceManagerDeps {
-  registry: Pick<WorkspaceRegistry, 'list' | 'get' | 'create'>
+/** Optional path environment of the Workspace resolver; production uses the current process defaults. */
+export interface WorkspaceManagerOptions {
   platform?: NodeJS.Platform
   home?: string
 }
@@ -36,13 +35,16 @@ export class WorkspaceManager {
   private readonly home: string
   private creationChain: Promise<void> = Promise.resolve()
 
-  constructor(private readonly deps: WorkspaceManagerDeps) {
-    this.platform = deps.platform ?? process.platform
-    this.home = deps.home ?? homedir()
+  constructor(
+    private readonly registry: Pick<WorkspaceRegistry, 'list' | 'get' | 'create'>,
+    options: WorkspaceManagerOptions = {},
+  ) {
+    this.platform = options.platform ?? process.platform
+    this.home = options.home ?? homedir()
   }
 
   list(): Workspace[] {
-    return this.deps.registry.list()
+    return this.registry.list()
   }
 
   /**
@@ -57,7 +59,7 @@ export class WorkspaceManager {
     if (value === '') {
       throw new SuperagentError('workspace_invalid_path', 'workspace must not be empty; pass a workspace id, an absolute path, or a unique title.')
     }
-    const byId = this.deps.registry.get(WorkspaceId(value))
+    const byId = this.registry.get(WorkspaceId(value))
     if (byId !== undefined) return { workspace: byId, created: false }
 
     const expanded = this.expandHome(value)
@@ -65,7 +67,7 @@ export class WorkspaceManager {
       return await this.resolveAbsolute(resolve(expanded), options.create)
     }
 
-    const byTitle = this.deps.registry.list().filter(workspace => workspace.title === value)
+    const byTitle = this.registry.list().filter(workspace => workspace.title === value)
     if (byTitle.length > 1) {
       const candidates = byTitle.map(workspace => `${workspace.id} (${workspace.title}) ${workspace.path}`).join('; ')
       throw new SuperagentError(
@@ -134,8 +136,8 @@ export class WorkspaceManager {
       const known = this.findByCanonical(canonical)
       if (known !== undefined) return { workspace: known, created: false }
       try {
-        const before = new Set(this.deps.registry.list().map(workspace => workspace.id))
-        const workspace = await this.deps.registry.create(canonical)
+        const before = new Set(this.registry.list().map(workspace => workspace.id))
+        const workspace = await this.registry.create(canonical)
         return { workspace, created: !before.has(workspace.id) }
       } catch (error) {
         throw new SuperagentError(
@@ -178,12 +180,12 @@ export class WorkspaceManager {
 
   private findByCanonical(canonical: string): Workspace | undefined {
     const key = this.pathKey(canonical)
-    return this.deps.registry.list().find(workspace => this.pathKey(workspace.path) === key)
+    return this.registry.list().find(workspace => this.pathKey(workspace.path) === key)
   }
 
   private findByLexicalPath(absolute: string): Workspace | undefined {
     const key = this.pathKey(absolute)
-    return this.deps.registry.list().find(workspace => this.pathKey(workspace.path) === key)
+    return this.registry.list().find(workspace => this.pathKey(workspace.path) === key)
   }
 
   private pathKey(path: string): string {

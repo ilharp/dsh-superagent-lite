@@ -2,6 +2,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as Plugin from '../src/index.ts'
+import type { SuperagentService } from '../src/workers.ts'
 import {
   FakeAgents, FakeIm, FakeRegistry, FakeSessions, makeMemoryStorage,
 } from './fakes.ts'
@@ -44,7 +45,7 @@ class FakeSystemPrompt extends Service {
   }
 }
 
-async function coreContext() {
+async function coreContext(storageDomain?: unknown) {
   const ctx = new Context()
   roots.push(ctx)
   const im = new FakeIm()
@@ -56,7 +57,7 @@ async function coreContext() {
   ctx.provide('workspaceRegistry', registry.asRegistry() as never)
   ctx.provide('sessionController', sessions.asSessions() as never)
   ctx.provide('agents', agents.asAgents() as never)
-  ctx.provide('storageDomain', memory.storage as never)
+  ctx.provide('storageDomain', (storageDomain ?? memory.storage) as never)
   return { ctx, im, registry, sessions, agents, memory }
 }
 
@@ -90,13 +91,48 @@ describe('plugin entry', () => {
 
   it('mounts without tools or systemPrompt yet and registers them once they appear', async () => {
     const { ctx } = await coreContext()
-    const fiber = ctx.plugin(Plugin, { workerAgentPreset: 'standard', maxWorkers: 3 })
+    const fiber = ctx.plugin(Plugin)
     await fiber.await()
     await new Promise(resolve => setTimeout(resolve, 20))
+    const service = ctx.get('superagentLite') as SuperagentService | undefined
+    expect(service?.config).toEqual({ workerAgentPreset: 'standard', maxWorkers: 3 })
     const tools = new Map<string, ToolDefinition>()
     new FakeTools(ctx, tools)
     new FakeSystemPrompt(ctx, [])
     await waitForTools(tools)
     expect(tools.size).toBe(6)
+  })
+
+  it('closes the domain when the plugin is disposed while storageDomain.open is pending', async () => {
+    let releaseOpen!: () => void
+    const gate = new Promise<void>((resolve) => { releaseOpen = resolve })
+    let opened = false
+    let closeCount = 0
+    const memory = makeMemoryStorage()
+    const originalOpen = memory.storage.open
+    const gatedStorage = {
+      open: async (spec: Parameters<typeof originalOpen>[0]) => {
+        const domain = await originalOpen(spec)
+        opened = true
+        await gate
+        return {
+          ...domain,
+          close: async () => {
+            closeCount += 1
+            await domain.close()
+          },
+        }
+      },
+    }
+    const { ctx } = await coreContext(gatedStorage)
+    const fiber = ctx.plugin(Plugin, { workerAgentPreset: 'standard', maxWorkers: 3 })
+    for (let waited = 0; !opened && waited < 1000; waited += 5) {
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+    expect(opened).toBe(true)
+    const disposing = fiber.dispose()
+    releaseOpen()
+    await disposing
+    expect(closeCount).toBe(1)
   })
 })

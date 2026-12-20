@@ -75,24 +75,21 @@ export function completionNoticeText(record: WorkerRecord, turn: FinishedTurn): 
   return lines.join('\n')
 }
 
-/** Dependencies of the completion-notice observer. */
-export interface WorkerNotifierDeps {
-  store: WorkerStore
-  im: Pick<ImApi, 'sessions' | 'history'>
-  agents: Pick<AgentRegistry, 'get'>
-  logger: Pick<Context['logger'], 'info' | 'warn'>
-}
-
 /** Observe live Worker activity and deliver one completion notice per settled activity to its Router. */
 export class WorkerNotifier {
   private readonly states = new Map<SessionId, WorkerActivityState>()
   private readonly settling = new Set<SessionId>()
 
-  constructor(private readonly deps: WorkerNotifierDeps) {}
+  constructor(
+    private readonly store: WorkerStore,
+    private readonly im: Pick<ImApi, 'sessions' | 'history'>,
+    private readonly agents: Pick<AgentRegistry, 'get'>,
+    private readonly logger: Pick<Context['logger'], 'info' | 'warn'>,
+  ) {}
 
   /** Fold one Worker Session event into its pending activity. */
   onSessionEvent(sessionId: SessionId, event: SessionEvent): void {
-    if (!this.deps.store.isOpen || !this.deps.store.has(sessionId)) return
+    if (!this.store.has(sessionId)) return
     const state = this.stateOf(sessionId)
     switch (event.type) {
       case 'turn/start':
@@ -120,7 +117,7 @@ export class WorkerNotifier {
         state.currentOutput = undefined
         state.currentTool = undefined
         state.active = true
-        const live = this.deps.agents.get(sessionId)
+        const live = this.agents.get(sessionId)
         if (live !== undefined) void this.settle(live)
         break
       }
@@ -131,7 +128,7 @@ export class WorkerNotifier {
 
   /** Handle one Agent lifecycle transition for a mapped Worker. */
   onAgentStatus(agent: Agent, status: AgentStatus): void {
-    if (!this.deps.store.isOpen || !this.deps.store.has(agent.id)) return
+    if (!this.store.has(agent.id)) return
     const state = this.stateOf(agent.id)
     if (status === 'running') {
       state.active = true
@@ -162,41 +159,41 @@ export class WorkerNotifier {
     this.settling.add(sessionId)
     try {
       await agent.whenIdle()
-      if (this.deps.agents.get(sessionId) !== agent) return
+      if (this.agents.get(sessionId) !== agent) return
       if (agent.status === 'running') return
       if (agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0) return
       const state = this.states.get(sessionId)
       if (state?.active !== true) return
-      const record = this.deps.store.get(sessionId)
+      const record = this.store.get(sessionId)
       if (record === undefined) return
       const turn = state.lastTurn
       state.active = false
       if (turn === undefined) return
       await this.deliver(record, turn)
     } catch (error: unknown) {
-      this.deps.logger.warn('superagent-lite: completion notice failed for worker %s: %s', sessionId, String(error))
+      this.logger.warn('superagent-lite: completion notice failed for worker %s: %s', sessionId, String(error))
     } finally {
       this.settling.delete(sessionId)
     }
   }
 
   private async deliver(record: WorkerRecord, turn: FinishedTurn): Promise<void> {
-    const router = this.deps.im.sessions.get(record.routerKey)
+    const router = this.im.sessions.get(record.routerKey)
     if (router === undefined) {
-      this.deps.logger.warn('superagent-lite: router %s is unavailable; completion notice for worker %s skipped', record.routerKey, record.sessionId)
+      this.logger.warn('superagent-lite: router %s is unavailable; completion notice for worker %s skipped', record.routerKey, record.sessionId)
       return
     }
-    const trigger = record.triggerKey === undefined ? undefined : this.deps.im.history.get(record.triggerKey)
+    const trigger = record.triggerKey === undefined ? undefined : this.im.history.get(record.triggerKey)
     const content: ContentBlock[] = [{ type: 'text', text: completionNoticeText(record, turn) }]
     try {
-      await this.deps.im.sessions.deliver(record.routerKey, {
+      await this.im.sessions.deliver(record.routerKey, {
         id: `worker-done:${record.sessionId}:${turn.endSeq}`,
         mode: 'followup',
         content,
         ...(trigger === undefined ? {} : { trigger }),
       })
     } catch (error: unknown) {
-      this.deps.logger.warn('superagent-lite: completion notice delivery failed for worker %s: %s', record.sessionId, String(error))
+      this.logger.warn('superagent-lite: completion notice delivery failed for worker %s: %s', record.sessionId, String(error))
     }
   }
 }

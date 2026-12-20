@@ -2,18 +2,22 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import { requireRouterCall, requireWorkerCall } from '../src/roles.ts'
 import type { WorkerRecord } from '../src/store.ts'
-import { MAX_REPORT_CHARS, SuperagentService } from '../src/workers.ts'
+import * as Plugin from '../src/index.ts'
+import { MAX_REPORT_CHARS } from '../src/workers.ts'
+import type { SuperagentService } from '../src/workers.ts'
 import {
-  chatKey, FakeAgents, FakeIm, FakeRegistry, FakeSessions, fakeAgent, fakeLogger, fakeMessage,
+  chatKey, FakeAgents, FakeIm, FakeRegistry, FakeSessions, fakeAgent, fakeMessage,
   makeMemoryStorage, sid, summary, wid, workspace,
 } from './fakes.ts'
 import type { Config } from '../src/config.ts'
 
 const temps: string[] = []
+const roots: Context[] = []
 
 async function tempDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'sal-workers-'))
@@ -22,30 +26,36 @@ async function tempDir(): Promise<string> {
 }
 
 afterEach(async () => {
+  for (const ctx of roots.splice(0)) await ctx.fiber.dispose()
   while (temps.length > 0) {
     const dir = temps.pop()
     if (dir !== undefined) await rm(dir, { recursive: true, force: true })
   }
 })
 
-async function setup(options: { now?: () => number; config?: Config } = {}) {
+async function setup(options: { config?: Config } = {}) {
+  const ctx = new Context()
+  roots.push(ctx)
   const im = new FakeIm()
   const registry = new FakeRegistry()
   const sessions = new FakeSessions()
   const agents = new FakeAgents()
   const memory = makeMemoryStorage()
   const config = options.config ?? { workerAgentPreset: 'standard', maxWorkers: 3 }
-  const service = new SuperagentService({
-    im: im.asIm(),
-    workspaces: registry.asRegistry(),
-    sessions: sessions.asSessions(),
-    agents: agents.asAgents(),
-    storageDomain: memory.storage,
-    logger: fakeLogger(),
-    config,
-    ...(options.now === undefined ? {} : { now: options.now }),
-  }, config)
-  await service.open()
+  ctx.provide('im', im.asIm() as never)
+  ctx.provide('workspaceRegistry', registry.asRegistry() as never)
+  ctx.provide('sessionController', sessions.asSessions() as never)
+  ctx.provide('agents', agents.asAgents() as never)
+  ctx.provide('storageDomain', memory.storage as never)
+  const fiber = ctx.plugin(Plugin, config)
+  await fiber.await()
+  let service: SuperagentService | undefined
+  for (let waited = 0; waited < 2000; waited += 10) {
+    service = ctx.get('superagentLite') as SuperagentService | undefined
+    if (service !== undefined && service.store.isOpen) break
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  if (service === undefined || !service.store.isOpen) throw new Error('SuperagentService did not open its store')
   const routerSession = sid('router-1')
   const routerKey = 'im:dispatcher:lark'
   const router = im.addRouter(routerKey, routerSession)
@@ -76,16 +86,18 @@ function workerRecord(overrides: Partial<WorkerRecord> & Pick<WorkerRecord, 'ses
 
 describe('SuperagentService worker_start', () => {
   it('creates a Worker in an existing Workspace, renames it, maps it, and sends the first prompt', async () => {
-    const { service, im, registry, sessions, router, routerKey, routerSession } = await setup({ now: () => 100 })
+    const { service, im, registry, sessions, router, routerKey, routerSession } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     const trigger = fakeMessage({ chat: chatKey('lark:app|oc_1') })
     im.setTrigger(routerSession, trigger)
     im.addMessage(trigger)
+    const before = Date.now()
     const result = await service.startWorker({
       workspace: ws.id,
       prompt: 'fix the login page',
       title: 'Fix login',
     }, router, 'call-1', signal())
+    const after = Date.now()
     expect(result).toMatchObject({
       session_id: 'worker-1',
       title: 'Fix login',
@@ -109,10 +121,13 @@ describe('SuperagentService worker_start', () => {
       workspaceId: ws.id,
       workspacePath: '/work/cc',
       title: 'Fix login',
-      createdAt: 100,
-      updatedAt: 100,
-      promptedAt: 100,
     })
+    const record = service.store.get(sid('worker-1'))!
+    expect(record.createdAt).toBeGreaterThanOrEqual(before)
+    expect(record.createdAt).toBeLessThanOrEqual(after)
+    expect(record.updatedAt).toBeGreaterThanOrEqual(record.createdAt)
+    expect(record.promptedAt).toBeGreaterThanOrEqual(record.createdAt)
+    expect(record.promptedAt).toBeLessThanOrEqual(after)
   })
 
   it('uses an explicit chat key while still recording the trigger key', async () => {
@@ -325,16 +340,16 @@ describe('SuperagentService worker_send and worker_cancel', () => {
 
 describe('SuperagentService worker_report', () => {
   it('delivers a report to the creating Router with chat header and original trigger', async () => {
-    let now = 10
-    const { service, im, registry, router, routerKey, routerSession } = await setup({ now: () => now })
+    const { service, im, registry, router, routerKey, routerSession } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     const trigger = fakeMessage({ chat: chatKey('lark:app|oc_1') })
     im.setTrigger(routerSession, trigger)
     im.addMessage(trigger)
     await service.startWorker({ workspace: ws.id, prompt: 'first' }, router, 'call-1', signal())
-    now = 50
     const record = service.store.get(sid('worker-1'))!
+    const before = Date.now()
     await expect(service.reportWorker(record, { text: 'result ready' }, 'call-9')).resolves.toEqual({ delivered: true })
+    const after = Date.now()
     expect(im.deliveries).toHaveLength(1)
     const delivered = im.deliveries[0]!
     expect(delivered.target).toBe(routerKey)
@@ -349,11 +364,11 @@ describe('SuperagentService worker_report', () => {
     expect(block.text).toContain('<im-chat key="lark:app|oc_1" />')
     expect(block.text).toContain('Worker worker-1 reported:')
     expect(block.text).toContain('result ready')
-    expect(service.store.get(sid('worker-1'))).toMatchObject({
-      latestReport: 'result ready',
-      latestReportAt: 50,
-      updatedAt: 50,
-    })
+    const updated = service.store.get(sid('worker-1'))!
+    expect(updated.latestReport).toBe('result ready')
+    expect(updated.latestReportAt).toBeGreaterThanOrEqual(before)
+    expect(updated.latestReportAt).toBeLessThanOrEqual(after)
+    expect(updated.updatedAt).toBe(updated.latestReportAt)
   })
 
   it('rejects oversized or empty reports and unavailable Routers', async () => {

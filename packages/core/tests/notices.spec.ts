@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { WorkerNotifier } from '../src/notices.ts'
 import { WorkerStore, type WorkerRecord } from '../src/store.ts'
 import {
-  chatKey, FakeAgents, FakeIm, fakeAgent, fakeMessage, makeMemoryStorage, notifierDeps, sid, wid,
+  chatKey, FakeAgents, FakeIm, fakeAgent, fakeLogger, fakeMessage, makeMemoryStorage, sid, wid,
 } from './fakes.ts'
 
 function event(type: string, seq: number, data: unknown): SessionEvent {
@@ -40,8 +41,12 @@ async function setup() {
   const im = new FakeIm()
   const agents = new FakeAgents()
   const memory = makeMemoryStorage()
-  const store = new WorkerStore(memory.storage)
-  await store.open()
+  const ctx = new Context()
+  roots.push(ctx)
+  ctx.provide('storageDomain', memory.storage as never)
+  const fiber = ctx.plugin(WorkerStore)
+  await fiber.await()
+  const store = ctx.get('superagentStore') as WorkerStore
   const workerId = sid('w-1')
   const trigger = fakeMessage({ chat: chatKey('lark:app|oc_1') })
   im.addMessage(trigger)
@@ -60,9 +65,15 @@ async function setup() {
   await store.put(record)
   const agent = fakeAgent(workerId, 'idle')
   agents.set(agent)
-  const notifier = new WorkerNotifier(notifierDeps(store, im, agents))
+  const notifier = new WorkerNotifier(store, im.asIm(), agents.asAgents(), fakeLogger())
   return { im, agents, store, workerId, trigger, agent, notifier }
 }
+
+const roots: Context[] = []
+
+afterEach(async () => {
+  for (const ctx of roots.splice(0)) await ctx.fiber.dispose()
+})
 
 describe('WorkerNotifier', () => {
   it('delivers a completion notice and omits the closing text after a report', async () => {

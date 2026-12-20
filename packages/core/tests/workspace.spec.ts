@@ -21,11 +21,7 @@ afterEach(async () => {
 })
 
 function manager(registry = new FakeRegistry(), options: { platform?: NodeJS.Platform; home?: string } = {}): WorkspaceManager {
-  return new WorkspaceManager({
-    registry: registry.asRegistry(),
-    ...(options.platform === undefined ? {} : { platform: options.platform }),
-    ...(options.home === undefined ? {} : { home: options.home }),
-  })
+  return new WorkspaceManager(registry.asRegistry(), options)
 }
 
 describe('WorkspaceManager', () => {
