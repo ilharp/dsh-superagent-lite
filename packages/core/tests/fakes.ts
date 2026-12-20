@@ -113,6 +113,7 @@ export class FakeIm {
   deliverError: Error | undefined
   sessions = {
     of: (sessionId: SessionId) => this.recordsBySession.get(sessionId),
+    list: () => [...this.recordsByKey.values()],
     trigger: (sessionId: SessionId) => this.triggers.get(sessionId),
     get: (target: string) => this.recordsByKey.get(target) ?? this.recordsBySession.get(sid(target)),
     deliver: async (target: string, delivery: ImDelivery) => {

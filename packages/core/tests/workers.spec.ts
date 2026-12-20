@@ -475,5 +475,38 @@ describe('role checks', () => {
   })
 })
 
+describe('SuperagentService listImSessions', () => {
+  it('lists every dsh-im hosted session newest first and marks dispatcher routers', async () => {
+    const { service, im, router } = await setup()
+    const other = im.addRouter('dispatch:chat:lark|oc_1', sid('router-2'), { owner: 'dispatch' })
+    router.lastActiveAt = 100
+    other.lastActiveAt = 200
+    other.generation = 2
+    other.createdAt = 50
+    expect(service.listImSessions()).toEqual({
+      sessions: [
+        {
+          sessionId: sid('router-2'),
+          key: 'dispatch:chat:lark|oc_1',
+          owner: 'dispatch',
+          isRouter: false,
+          generation: 2,
+          createdAt: 50,
+          lastActiveAt: 200,
+        },
+        {
+          sessionId: sid('router-1'),
+          key: 'im:dispatcher:lark',
+          owner: 'dispatcher',
+          isRouter: true,
+          generation: 0,
+          createdAt: 0,
+          lastActiveAt: 100,
+        },
+      ],
+    })
+  })
+})
+
 // Export a tiny helper for other test files that import from this module (none currently).
 export { workerRecord, signal }

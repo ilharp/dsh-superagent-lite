@@ -8,8 +8,10 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { Config } from './config.ts'
+import { registerClientApi } from './client-api.ts'
 import { SuperagentError } from './errors.ts'
 import { escapeAttribute, WorkerNotifier } from './notices.ts'
+import type { ImSessionListEntry, ImSessionListResponse } from './protocol.ts'
 import { WorkerStore, type WorkerRecord } from './store.ts'
 import { registerPrompts } from './prompts.ts'
 import { applyTools } from './tools.ts'
@@ -117,6 +119,7 @@ export class SuperagentService extends Service {
     ctx.on('agent/disposed', ({ agent }) => {
       this.onAgentDisposed(agent)
     })
+    registerClientApi(ctx, () => this.listImSessions())
     ctx.inject(['tools'], (scoped) => {
       applyTools(scoped, this, ctx.im)
     })
@@ -136,6 +139,21 @@ export class SuperagentService extends Service {
   /** Whether one session id is a mapped Worker of this plugin. */
   isWorker(sessionId: SessionId): boolean {
     return this.store.has(sessionId)
+  }
+
+  /** List every session hosted by `dsh-im`, newest activity first. */
+  listImSessions(): ImSessionListResponse {
+    const sessions: ImSessionListEntry[] = this.home.im.sessions.list().map(record => ({
+      sessionId: record.sessionId,
+      key: record.key,
+      owner: record.owner,
+      isRouter: record.owner === 'dispatcher',
+      generation: record.generation,
+      createdAt: record.createdAt,
+      lastActiveAt: record.lastActiveAt,
+    }))
+    sessions.sort((left, right) => right.lastActiveAt - left.lastActiveAt || left.key.localeCompare(right.key))
+    return { sessions }
   }
 
   /** Forward a Worker Session event to the completion-notice observer. */

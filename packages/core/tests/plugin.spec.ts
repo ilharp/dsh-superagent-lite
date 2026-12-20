@@ -2,6 +2,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as Plugin from '../src/index.ts'
+import { IM_SESSIONS_PATH } from '../src/protocol.ts'
 import type { SuperagentService } from '../src/workers.ts'
 import {
   FakeAgents, FakeIm, FakeRegistry, FakeSessions, makeMemoryStorage,
@@ -42,6 +43,25 @@ class FakeSystemPrompt extends Service {
         if (index >= 0) this.sections.splice(index, 1)
       }
     })
+  }
+}
+
+interface FetchRoute {
+  readonly path: string
+  readonly methods: readonly string[]
+  readonly requestBody: string
+  readonly fetch: (request: Request) => Promise<Response>
+}
+
+class FakeConnection extends Service {
+  constructor(ctx: Context, private readonly routes: Map<string, FetchRoute>) {
+    super(ctx, 'connection')
+  }
+  readonly fetch = {
+    register: (route: FetchRoute): () => Promise<void> => {
+      this.routes.set(route.path, route)
+      return async () => { this.routes.delete(route.path) }
+    },
   }
 }
 
@@ -134,5 +154,38 @@ describe('plugin entry', () => {
     releaseOpen()
     await disposing
     expect(closeCount).toBe(1)
+  })
+
+  it('serves the IM session list on the read-only GET route and removes it on dispose', async () => {
+    const { ctx, im } = await coreContext()
+    const routes = new Map<string, FetchRoute>()
+    new FakeConnection(ctx, routes)
+    const router = im.addRouter('im:dispatcher:lark', 'session' as never)
+    router.lastActiveAt = 10
+    const fiber = ctx.plugin(Plugin, { workerAgentPreset: 'standard', maxWorkers: 3 })
+    await fiber.await()
+    for (let waited = 0; !routes.has(IM_SESSIONS_PATH) && waited < 2000; waited += 10) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    const route = routes.get(IM_SESSIONS_PATH)
+    expect(route).toBeDefined()
+    expect(route?.methods).toEqual(['GET'])
+    expect(route?.requestBody).toBe('buffered')
+    const response = await route!.fetch(new Request(`http://host${IM_SESSIONS_PATH}`, { method: 'GET' }))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    await expect(response.json()).resolves.toEqual({
+      sessions: [{
+        sessionId: 'session',
+        key: 'im:dispatcher:lark',
+        owner: 'dispatcher',
+        isRouter: true,
+        generation: 0,
+        createdAt: 0,
+        lastActiveAt: 10,
+      }],
+    })
+    await fiber.dispose()
+    expect(routes.has(IM_SESSIONS_PATH)).toBe(false)
   })
 })
