@@ -1,0 +1,55 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.dir }}
+    runs-on: ubuntu-26.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: core, pkg: dsh-superagent-lite }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install
+        run: pnpm install
+
+      - name: Build
+        run: pnpm --filter "${{ matrix.pkg }}..." run build
+
+      - name: Pack
+        working-directory: packages/${{ matrix.dir }}
+        run: |
+          mkdir -p build
+          pnpm pack --pack-destination build
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dsh-${{ matrix.dir }}-${{ github.sha }}
+          path: packages/${{ matrix.dir }}/build/*.tgz
+          if-no-files-found: error
