@@ -1,0 +1,95 @@
+{
+  "name": "dsh-superagent-lite",
+  "version": "0.1.0",
+  "description": "Super Agent Lite: IM Router and Workspace Workers orchestration for DeepSeek Harness",
+  "homepage": "https://github.com/ilharp/dsh-superagent-lite",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ilharp/dsh-superagent-lite.git",
+    "directory": "packages/core"
+  },
+  "author": {
+    "name": "Il Harper",
+    "email": "hi@ilharper.com",
+    "url": "https://ilharper.com"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib",
+    "src",
+    "cordis.patch.yml"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsdown",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.4"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-agent": "*",
+    "@deepseek-ai/dsh-api-session-controller": "*",
+    "@deepseek-ai/dsh-brand": "*",
+    "@deepseek-ai/dsh-im": "*",
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-storage-domain": "*",
+    "@deepseek-ai/dsh-system-prompt": "*",
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/dsh-workspace": "*",
+    "@deepseek-ai/schemastery": "*",
+    "zod": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": { "optional": true },
+    "@deepseek-ai/dsh-agent": { "optional": true },
+    "@deepseek-ai/dsh-api-session-controller": { "optional": true },
+    "@deepseek-ai/dsh-brand": { "optional": true },
+    "@deepseek-ai/dsh-im": { "optional": true },
+    "@deepseek-ai/dsh-llm": { "optional": true },
+    "@deepseek-ai/dsh-session": { "optional": true },
+    "@deepseek-ai/dsh-storage-domain": { "optional": true },
+    "@deepseek-ai/dsh-system-prompt": { "optional": true },
+    "@deepseek-ai/dsh-tools": { "optional": true },
+    "@deepseek-ai/dsh-workspace": { "optional": true },
+    "@deepseek-ai/schemastery": { "optional": true },
+    "zod": { "optional": true }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": ">=4.2.1",
+    "@deepseek-ai/dsh-agent": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-session-controller": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-brand": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-im": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-session": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-storage-domain": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-system-prompt": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.4",
+    "@deepseek-ai/dsh-workspace": ">=0.3.0-rc.4",
+    "@deepseek-ai/schemastery": ">=3.20.1",
+    "@types/node": "^22.20.1",
+    "tsdown": "^0.22.2",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11",
+    "zod": "4.6.6"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
