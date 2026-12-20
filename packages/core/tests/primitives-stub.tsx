@@ -13,14 +13,28 @@ interface ButtonProps {
 }
 
 export function Button({ children, disabled, onClick }: ButtonProps) {
-  return <button type="button" disabled={disabled} onClick={onClick}>{children}</button>
+  return (
+    <button type="button" disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  )
 }
 
-export function Tag({ children, tone }: { readonly children?: ReactNode; readonly tone?: string }) {
+export function Tag({
+  children,
+  tone,
+}: {
+  readonly children?: ReactNode
+  readonly tone?: string
+}) {
   return <span data-tone={tone}>{children}</span>
 }
 
-export function IconRefreshOutlineRegular({ size }: { readonly size?: number }) {
+export function IconRefreshOutlineRegular({
+  size,
+}: {
+  readonly size?: number
+}) {
   return <span data-icon="refresh" data-size={size} />
 }
 

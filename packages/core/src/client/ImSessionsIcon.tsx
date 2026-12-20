@@ -9,6 +9,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
  * @param props - the sidebar's icon share.
  * @returns the icon element.
  */
-export function ImSessionsIcon({ size }: PropsRuntime<'sidebar.panellist'>): ReactNode {
+export function ImSessionsIcon({
+  size,
+}: PropsRuntime<'sidebar.panellist'>): ReactNode {
   return <IconHubOutlineRegular size={size} />
 }

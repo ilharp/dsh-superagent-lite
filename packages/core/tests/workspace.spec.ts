@@ -20,7 +20,10 @@ afterEach(async () => {
   }
 })
 
-function manager(registry = new FakeRegistry(), options: { platform?: NodeJS.Platform; home?: string } = {}): WorkspaceManager {
+function manager(
+  registry = new FakeRegistry(),
+  options: { platform?: NodeJS.Platform; home?: string } = {},
+): WorkspaceManager {
   return new WorkspaceManager(registry.asRegistry(), options)
 }
 
@@ -31,22 +34,33 @@ describe('WorkspaceManager', () => {
     const first = await registry.create(dir, 'Project A')
     const second = await registry.create(join(dir, 'other'), 'Project B')
     const ws = manager(registry)
-    await expect(ws.resolve(first.id, { create: false })).resolves.toMatchObject({ workspace: first, created: false })
-    await expect(ws.resolve(dir, { create: false })).resolves.toMatchObject({ workspace: first, created: false })
-    await expect(ws.resolve('Project B', { create: false })).resolves.toMatchObject({ workspace: second, created: false })
+    await expect(
+      ws.resolve(first.id, { create: false }),
+    ).resolves.toMatchObject({ workspace: first, created: false })
+    await expect(ws.resolve(dir, { create: false })).resolves.toMatchObject({
+      workspace: first,
+      created: false,
+    })
+    await expect(
+      ws.resolve('Project B', { create: false }),
+    ).resolves.toMatchObject({ workspace: second, created: false })
   })
 
   it('reports ambiguous titles with candidates', async () => {
     const registry = new FakeRegistry()
     await registry.create('/tmp/a', 'same')
     await registry.create('/tmp/b', 'same')
-    await expect(manager(registry).resolve('same', { create: false })).rejects.toMatchObject({
+    await expect(
+      manager(registry).resolve('same', { create: false }),
+    ).rejects.toMatchObject({
       code: 'workspace_ambiguous',
     })
   })
 
   it('rejects relative paths that match no title', async () => {
-    await expect(manager().resolve('relative/path', { create: true })).rejects.toMatchObject({
+    await expect(
+      manager().resolve('relative/path', { create: true }),
+    ).rejects.toMatchObject({
       code: 'workspace_invalid_path',
     })
   })
@@ -56,8 +70,12 @@ describe('WorkspaceManager', () => {
     const file = join(dir, 'file.txt')
     await writeFile(file, 'x')
     const ws = manager()
-    await expect(ws.resolve('   ', { create: true })).rejects.toMatchObject({ code: 'workspace_invalid_path' })
-    await expect(ws.resolve(file, { create: true })).rejects.toMatchObject({ code: 'workspace_invalid_path' })
+    await expect(ws.resolve('   ', { create: true })).rejects.toMatchObject({
+      code: 'workspace_invalid_path',
+    })
+    await expect(ws.resolve(file, { create: true })).rejects.toMatchObject({
+      code: 'workspace_invalid_path',
+    })
   })
 
   it('lazily creates missing directories and registers them', async () => {
@@ -90,7 +108,9 @@ describe('WorkspaceManager', () => {
   it('does not create a missing path when create is false', async () => {
     const parent = await tempDir()
     const registry = new FakeRegistry()
-    await expect(manager(registry).resolve(join(parent, 'missing'), { create: false })).rejects.toMatchObject({
+    await expect(
+      manager(registry).resolve(join(parent, 'missing'), { create: false }),
+    ).rejects.toMatchObject({
       code: 'workspace_not_found',
     })
     expect(registry.items).toHaveLength(0)
@@ -105,7 +125,9 @@ describe('WorkspaceManager', () => {
     const resolved = await manager(registry).resolve(target, { create: false })
     expect(resolved.created).toBe(false)
     expect(resolved.workspace.id).toBe(created.workspace.id)
-    const createdAgain = await manager(registry).resolve(target, { create: true })
+    const createdAgain = await manager(registry).resolve(target, {
+      create: true,
+    })
     expect(createdAgain.created).toBe(false)
     expect(createdAgain.workspace.id).toBe(created.workspace.id)
   })
@@ -138,9 +160,15 @@ describe('WorkspaceManager', () => {
     if (process.platform !== 'win32') return
     const dir = await tempDir()
     const registry = new FakeRegistry()
-    const created = await manager(registry, { platform: 'win32' }).resolve(dir, { create: true })
+    const created = await manager(registry, { platform: 'win32' }).resolve(
+      dir,
+      { create: true },
+    )
     const upper = dir.toUpperCase()
-    const resolved = await manager(registry, { platform: 'win32' }).resolve(upper, { create: false })
+    const resolved = await manager(registry, { platform: 'win32' }).resolve(
+      upper,
+      { create: false },
+    )
     expect(resolved.workspace.id).toBe(created.workspace.id)
     expect(registry.items).toHaveLength(1)
   })

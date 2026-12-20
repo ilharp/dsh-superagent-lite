@@ -3,9 +3,15 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 
 /** Section identity and ordering of the Router role guidance. */
-export const ROUTER_PROMPT_SECTION = { name: 'superagent-lite:router', order: 82 } as const
+export const ROUTER_PROMPT_SECTION = {
+  name: 'superagent-lite:router',
+  order: 82,
+} as const
 /** Section identity and ordering of the Worker role guidance. */
-export const WORKER_PROMPT_SECTION = { name: 'superagent-lite:worker', order: 83 } as const
+export const WORKER_PROMPT_SECTION = {
+  name: 'superagent-lite:worker',
+  order: 83,
+} as const
 
 /** Model-facing instructions injected only for official dispatcher Router sessions. */
 export const ROUTER_PROMPT = [
@@ -28,18 +34,27 @@ export const WORKER_PROMPT = [
 /** Register the role-conditioned Router and Worker prompt sections. */
 export function registerPrompts(
   ctx: Context,
-  roles: { isRouter(sessionId: SessionId): boolean; isWorker(sessionId: SessionId): boolean },
+  roles: {
+    isRouter(sessionId: SessionId): boolean
+    isWorker(sessionId: SessionId): boolean
+  },
 ): void {
   ctx.systemPrompt.section({
     name: ROUTER_PROMPT_SECTION.name,
     order: ROUTER_PROMPT_SECTION.order,
     interpolate: false,
-    text: ({ agent }) => agent !== undefined && roles.isRouter(agent.session.id) ? ROUTER_PROMPT : '',
+    text: ({ agent }) =>
+      agent !== undefined && roles.isRouter(agent.session.id)
+        ? ROUTER_PROMPT
+        : '',
   })
   ctx.systemPrompt.section({
     name: WORKER_PROMPT_SECTION.name,
     order: WORKER_PROMPT_SECTION.order,
     interpolate: false,
-    text: ({ agent }) => agent !== undefined && roles.isWorker(agent.session.id) ? WORKER_PROMPT : '',
+    text: ({ agent }) =>
+      agent !== undefined && roles.isWorker(agent.session.id)
+        ? WORKER_PROMPT
+        : '',
   })
 }

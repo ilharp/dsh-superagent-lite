@@ -25,19 +25,35 @@ function parseEntry(value: unknown, index: number): ImSessionListEntry {
     throw new Error(`IM session list item ${String(index)} is not an object`)
   }
   const record = value as Record<string, unknown>
-  const { sessionId, key, owner, isRouter, generation, createdAt, lastActiveAt } = record
+  const {
+    sessionId,
+    key,
+    owner,
+    isRouter,
+    generation,
+    createdAt,
+    lastActiveAt,
+  } = record
   if (
-    typeof sessionId !== 'string'
-    || typeof key !== 'string'
-    || typeof owner !== 'string'
-    || typeof isRouter !== 'boolean'
-    || typeof generation !== 'number'
-    || typeof createdAt !== 'number'
-    || typeof lastActiveAt !== 'number'
+    typeof sessionId !== 'string' ||
+    typeof key !== 'string' ||
+    typeof owner !== 'string' ||
+    typeof isRouter !== 'boolean' ||
+    typeof generation !== 'number' ||
+    typeof createdAt !== 'number' ||
+    typeof lastActiveAt !== 'number'
   ) {
     throw new Error(`IM session list item ${String(index)} is malformed`)
   }
-  return { sessionId, key, owner, isRouter, generation, createdAt, lastActiveAt }
+  return {
+    sessionId,
+    key,
+    owner,
+    isRouter,
+    generation,
+    createdAt,
+    lastActiveAt,
+  }
 }
 
 function parseResponse(value: unknown): readonly ImSessionListEntry[] {
@@ -57,10 +73,11 @@ function parseResponse(value: unknown): readonly ImSessionListEntry[] {
  */
 export class ImSessionsModel {
   /** The state pages render. */
-  readonly store: SnapshotStore<ImSessionsState> = createSnapshotStore<ImSessionsState>({
-    phase: 'loading',
-    sessions: [],
-  })
+  readonly store: SnapshotStore<ImSessionsState> =
+    createSnapshotStore<ImSessionsState>({
+      phase: 'loading',
+      sessions: [],
+    })
   private readonly inflight = new Set<AbortController>()
 
   /**
@@ -70,7 +87,9 @@ export class ImSessionsModel {
   watch(): () => void {
     const controller = new AbortController()
     this.inflight.add(controller)
-    void this.load(controller).finally(() => { this.inflight.delete(controller) })
+    void this.load(controller).finally(() => {
+      this.inflight.delete(controller)
+    })
     return () => {
       controller.abort()
       this.inflight.delete(controller)

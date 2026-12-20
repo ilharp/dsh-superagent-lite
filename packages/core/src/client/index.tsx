@@ -17,7 +17,10 @@ import type { ImSessionsPageInjected } from './ImSessionsPage.tsx'
 import { en, NS, zh } from './locales.ts'
 import { ImSessionsModel } from './model.ts'
 
-export type { ImSessionsPageInjected, ImSessionsPageProps } from './ImSessionsPage.tsx'
+export type {
+  ImSessionsPageInjected,
+  ImSessionsPageProps,
+} from './ImSessionsPage.tsx'
 export type { ImSessionsState } from './model.ts'
 export type { ImSessionListEntry, ImSessionListResponse } from '../protocol.ts'
 
@@ -38,7 +41,10 @@ const PANEL_ID = 'superagent-lite' as MainPanelId
  * @param ctx - browser plugin context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'superagent-lite: dictionaries')
+  ctx.effect(
+    () => ctx.locale.register(NS, { zh, en }),
+    'superagent-lite: dictionaries',
+  )
   const t = ctx.locale.bind(NS)
   const model = new ImSessionsModel()
   ctx.effect(

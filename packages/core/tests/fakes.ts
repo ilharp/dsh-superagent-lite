@@ -2,22 +2,49 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, AgentRegistry } from '@deepseek-ai/dsh-agent'
 import type {
-  SessionController, SessionCreateRequest, SessionCreateValue, SessionListRequest, SessionListValue,
-  SessionPromptRequest, SessionPromptValue, SessionRenameRequest, SessionRenameValue, SessionSummary,
-  SessionCancelRequest, SessionCancelValue,
+  SessionController,
+  SessionCreateRequest,
+  SessionCreateValue,
+  SessionListRequest,
+  SessionListValue,
+  SessionPromptRequest,
+  SessionPromptValue,
+  SessionRenameRequest,
+  SessionRenameValue,
+  SessionSummary,
+  SessionCancelRequest,
+  SessionCancelValue,
 } from '@deepseek-ai/dsh-api-session-controller'
-import type { ImApi, ImChatKey, ImDelivery, ImMessage, ImMessageKey, ImSessionRecord } from '@deepseek-ai/dsh-im'
+import type {
+  ImApi,
+  ImChatKey,
+  ImDelivery,
+  ImMessage,
+  ImMessageKey,
+  ImSessionRecord,
+} from '@deepseek-ai/dsh-im'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import type { Workspace, WorkspaceId, WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
+import type {
+  Workspace,
+  WorkspaceId,
+  WorkspaceRegistry,
+} from '@deepseek-ai/dsh-workspace'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { WorkerRecord } from '../src/store.ts'
 
 export const sid = (value: string): SessionId => brandString<SessionId>(value)
-export const wid = (value: string): WorkspaceId => brandString<WorkspaceId>(value)
-export const chatKey = (value: string): ImChatKey => brandString<ImChatKey>(value)
-export const messageKey = (value: string): ImMessageKey => brandString<ImMessageKey>(value)
+export const wid = (value: string): WorkspaceId =>
+  brandString<WorkspaceId>(value)
+export const chatKey = (value: string): ImChatKey =>
+  brandString<ImChatKey>(value)
+export const messageKey = (value: string): ImMessageKey =>
+  brandString<ImMessageKey>(value)
 
-export function workspace(path: string, title = path.split(/[\\/]/u).filter(Boolean).at(-1) ?? path, id = wid(randomUUID())): Workspace {
+export function workspace(
+  path: string,
+  title = path.split(/[\\/]/u).filter(Boolean).at(-1) ?? path,
+  id = wid(randomUUID()),
+): Workspace {
   return {
     id,
     path,
@@ -38,20 +65,23 @@ export class FakeRegistry {
   items: Workspace[] = []
   archivedSessionIds: SessionId[] = []
   get(id: WorkspaceId): Workspace | undefined {
-    return this.items.find(item => item.id === id)
+    return this.items.find((item) => item.id === id)
   }
   list(): Workspace[] {
     return [...this.items]
   }
   async create(path: string, title?: string): Promise<Workspace> {
-    const existing = this.items.find(item => item.path === path)
+    const existing = this.items.find((item) => item.path === path)
     if (existing !== undefined) return existing
     const created = workspace(path, title)
     this.items.push(created)
     return created
   }
-  asRegistry(): Pick<WorkspaceRegistry, 'list' | 'get' | 'create' | 'archivedSessionIds'> {
-    return this as unknown as Pick<WorkspaceRegistry, 'list' | 'get' | 'create' | 'archivedSessionIds'>
+  asRegistry(): Pick<
+    WorkspaceRegistry,
+    'list' | 'get' | 'create' | 'archivedSessionIds'
+  > {
+    return this
   }
 }
 
@@ -73,9 +103,12 @@ export class FakeSessions {
   }
   async rename(request: SessionRenameRequest): Promise<SessionRenameValue> {
     this.renameRequests.push(request)
-    return { title: request.title, seq: 1 as never }
+    return { title: request.title, seq: 1 }
   }
-  async prompt(request: SessionPromptRequest, _signal: AbortSignal): Promise<SessionPromptValue> {
+  async prompt(
+    request: SessionPromptRequest,
+    _signal: AbortSignal,
+  ): Promise<SessionPromptValue> {
     this.promptRequests.push(request)
     if (this.promptError !== undefined) throw this.promptError
     return { accepted: true }
@@ -85,15 +118,24 @@ export class FakeSessions {
     if (this.cancelError !== undefined) throw this.cancelError
     return { accepted: true }
   }
-  async list(_request: SessionListRequest, _signal: AbortSignal): Promise<SessionListValue> {
+  async list(
+    _request: SessionListRequest,
+    _signal: AbortSignal,
+  ): Promise<SessionListValue> {
     return { items: this.summaries }
   }
-  asSessions(): Pick<SessionController, 'create' | 'rename' | 'prompt' | 'cancel' | 'list'> {
-    return this as unknown as Pick<SessionController, 'create' | 'rename' | 'prompt' | 'cancel' | 'list'>
+  asSessions(): Pick<
+    SessionController,
+    'create' | 'rename' | 'prompt' | 'cancel' | 'list'
+  > {
+    return this
   }
 }
 
-export function summary(id: SessionId, options: Partial<SessionSummary> = {}): SessionSummary {
+export function summary(
+  id: SessionId,
+  options: Partial<SessionSummary> = {},
+): SessionSummary {
   return {
     agentAvailable: false,
     sessionId: id,
@@ -115,7 +157,8 @@ export class FakeIm {
     of: (sessionId: SessionId) => this.recordsBySession.get(sessionId),
     list: () => [...this.recordsByKey.values()],
     trigger: (sessionId: SessionId) => this.triggers.get(sessionId),
-    get: (target: string) => this.recordsByKey.get(target) ?? this.recordsBySession.get(sid(target)),
+    get: (target: string) =>
+      this.recordsByKey.get(target) ?? this.recordsBySession.get(sid(target)),
     deliver: async (target: string, delivery: ImDelivery) => {
       if (this.deliverError !== undefined) throw this.deliverError
       this.deliveries.push({ target, delivery })
@@ -124,7 +167,11 @@ export class FakeIm {
   history = {
     get: (key: ImMessageKey) => this.messages.get(key),
   }
-  addRouter(key: string, sessionId: SessionId, options: { owner?: string; chat?: ImChatKey } = {}): ImSessionRecord {
+  addRouter(
+    key: string,
+    sessionId: SessionId,
+    options: { owner?: string; chat?: ImChatKey } = {},
+  ): ImSessionRecord {
     const record: ImSessionRecord = {
       key,
       owner: options.owner ?? 'dispatcher',
@@ -155,7 +202,9 @@ export class FakeIm {
   }
 }
 
-export function fakeMessage(options: { key?: string; chat?: ImChatKey; text?: string } = {}): ImMessage {
+export function fakeMessage(
+  options: { key?: string; chat?: ImChatKey; text?: string } = {},
+): ImMessage {
   const key = options.key ?? 'lark:app|om_1'
   const chat = options.chat ?? chatKey('lark:app|oc_1')
   return {
@@ -177,7 +226,10 @@ export function fakeMessage(options: { key?: string; chat?: ImChatKey; text?: st
   } as unknown as ImMessage
 }
 
-export function fakeAgent(id: SessionId, status: 'idle' | 'running' = 'idle'): Agent & {
+export function fakeAgent(
+  id: SessionId,
+  status: 'idle' | 'running' = 'idle',
+): Agent & {
   status: 'idle' | 'running'
   inbox: { nextTurn: unknown[]; nextStep: unknown[] }
 } {
@@ -207,25 +259,35 @@ export class FakeAgents {
     this.agents.set(agent.id, agent)
   }
   asAgents(): Pick<AgentRegistry, 'get'> {
-    return this as unknown as Pick<AgentRegistry, 'get'>
+    return this
   }
 }
 
-export function makeMemoryStorage(): { storage: Pick<Context['storageDomain'], 'open'>; records: Map<string, WorkerRecord> } {
+export function makeMemoryStorage(): {
+  storage: Pick<Context['storageDomain'], 'open'>
+  records: Map<string, WorkerRecord>
+} {
   const records = new Map<string, WorkerRecord>()
   const table = {
     get: (key: SessionId) => records.get(key),
     entries: () => records.entries(),
     keys: () => records.keys(),
-    get size() { return records.size },
-    put: async (key: SessionId, value: WorkerRecord) => { records.set(key, value) },
+    get size() {
+      return records.size
+    },
+    put: async (key: SessionId, value: WorkerRecord) => {
+      records.set(key, value)
+    },
     delete: async (key: SessionId) => records.delete(key),
     deleteMany: async (keys: readonly SessionId[]) => {
       let count = 0
       for (const key of keys) if (records.delete(key)) count += 1
       return count
     },
-    update: async (key: SessionId, fn: (current: WorkerRecord) => WorkerRecord) => {
+    update: async (
+      key: SessionId,
+      fn: (current: WorkerRecord) => WorkerRecord,
+    ) => {
       const current = records.get(key)
       if (current === undefined) throw new Error('missing-key')
       const next = fn(current)
@@ -250,10 +312,13 @@ export function makeMemoryStorage(): { storage: Pick<Context['storageDomain'], '
   }
 }
 
-export function fakeLogger(): Pick<Context['logger'], 'info' | 'warn' | 'error'> {
+export function fakeLogger(): Pick<
+  Context['logger'],
+  'info' | 'warn' | 'error'
+> {
   return {
     info: () => {},
     warn: () => {},
     error: () => {},
-  } as unknown as Pick<Context['logger'], 'info' | 'warn' | 'error'>
+  }
 }

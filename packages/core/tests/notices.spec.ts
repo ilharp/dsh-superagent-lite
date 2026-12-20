@@ -2,9 +2,18 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { WorkerNotifier } from '../src/notices.ts'
-import { WorkerStore, type WorkerRecord } from '../src/store.ts'
+import { WorkerStore } from '../src/store.ts'
+import type { WorkerRecord } from '../src/store.ts'
 import {
-  chatKey, FakeAgents, FakeIm, fakeAgent, fakeLogger, fakeMessage, makeMemoryStorage, sid, wid,
+  chatKey,
+  FakeAgents,
+  FakeIm,
+  fakeAgent,
+  fakeLogger,
+  fakeMessage,
+  makeMemoryStorage,
+  sid,
+  wid,
 } from './fakes.ts'
 
 function event(type: string, seq: number, data: unknown): SessionEvent {
@@ -16,7 +25,13 @@ function turnStart(seq: number): SessionEvent {
 }
 
 function toolCall(seq: number, name: string): SessionEvent {
-  return event('tool/call', seq, { turn: 1, step: 1, callId: `call-${seq}`, name, arguments: '{}' })
+  return event('tool/call', seq, {
+    turn: 1,
+    step: 1,
+    callId: `call-${seq}`,
+    name,
+    arguments: '{}',
+  })
 }
 
 function assistant(seq: number, text: string): SessionEvent {
@@ -28,12 +43,15 @@ function assistant(seq: number, text: string): SessionEvent {
   })
 }
 
-function turnEnd(seq: number, reason: unknown = { kind: 'completed' }): SessionEvent {
+function turnEnd(
+  seq: number,
+  reason: unknown = { kind: 'completed' },
+): SessionEvent {
   return event('turn/end', seq, { turn: 1, reason })
 }
 
 async function flush(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0))
+  await new Promise((resolve) => setTimeout(resolve, 0))
   await Promise.resolve()
 }
 
@@ -65,7 +83,12 @@ async function setup() {
   await store.put(record)
   const agent = fakeAgent(workerId, 'idle')
   agents.set(agent)
-  const notifier = new WorkerNotifier(store, im.asIm(), agents.asAgents(), fakeLogger())
+  const notifier = new WorkerNotifier(
+    store,
+    im.asIm(),
+    agents.asAgents(),
+    fakeLogger(),
+  )
   return { im, agents, store, workerId, trigger, agent, notifier }
 }
 
@@ -91,10 +114,14 @@ describe('WorkerNotifier', () => {
       mode: 'followup',
       trigger,
     })
-    const block = (delivered.delivery.content as { type: 'text'; text: string }[])[0]!
+    const block = (
+      delivered.delivery.content as { type: 'text'; text: string }[]
+    )[0]!
     expect(block.text).toContain('<im-chat key="lark:app|oc_1" />')
     expect(block.text).toContain('Worker Fix login (w-1) finished.')
-    expect(block.text).toContain('It sent a report just before finishing, so its closing message is omitted.')
+    expect(block.text).toContain(
+      'It sent a report just before finishing, so its closing message is omitted.',
+    )
     expect(block.text).not.toContain('reported result')
   })
 
@@ -103,14 +130,21 @@ describe('WorkerNotifier', () => {
     notifier.onSessionEvent(workerId, turnStart(1))
     notifier.onSessionEvent(workerId, toolCall(2, 'bash'))
     notifier.onSessionEvent(workerId, assistant(3, 'all done'))
-    notifier.onSessionEvent(workerId, turnEnd(4, {
-      kind: 'error',
-      error: { message: 'provider failed', code: 'PROVIDER_ERROR' },
-    }))
+    notifier.onSessionEvent(
+      workerId,
+      turnEnd(4, {
+        kind: 'error',
+        error: { message: 'provider failed', code: 'PROVIDER_ERROR' },
+      }),
+    )
     await flush()
     expect(im.deliveries).toHaveLength(1)
-    const block = (im.deliveries[0]!.delivery.content as { type: 'text'; text: string }[])[0]!
-    expect(block.text).toContain('Worker Fix login (w-1) failed before finishing (PROVIDER_ERROR).')
+    const block = (
+      im.deliveries[0]!.delivery.content as { type: 'text'; text: string }[]
+    )[0]!
+    expect(block.text).toContain(
+      'Worker Fix login (w-1) failed before finishing (PROVIDER_ERROR).',
+    )
     expect(block.text).toContain('Its closing message:')
     expect(block.text).toContain('all done')
   })

@@ -10,8 +10,13 @@ export interface Config {
 
 /** Loader schema for the plugin configuration. */
 export const Config: Schema<Config> = Schema.object({
-  workerAgentPreset: Schema.string().default('standard')
+  workerAgentPreset: Schema.string()
+    .default('standard')
     .description('Agent preset used to create Worker Sessions.'),
-  maxWorkers: Schema.natural().min(1).default(3)
-    .description('Maximum number of simultaneously running Workspace Workers across all Routers.'),
+  maxWorkers: Schema.natural()
+    .min(1)
+    .default(3)
+    .description(
+      'Maximum number of simultaneously running Workspace Workers across all Routers.',
+    ),
 })

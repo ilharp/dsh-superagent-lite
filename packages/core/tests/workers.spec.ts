@@ -11,8 +11,18 @@ import * as Plugin from '../src/index.ts'
 import { MAX_REPORT_CHARS } from '../src/workers.ts'
 import type { SuperagentService } from '../src/workers.ts'
 import {
-  chatKey, FakeAgents, FakeIm, FakeRegistry, FakeSessions, fakeAgent, fakeMessage,
-  makeMemoryStorage, sid, summary, wid, workspace,
+  chatKey,
+  FakeAgents,
+  FakeIm,
+  FakeRegistry,
+  FakeSessions,
+  fakeAgent,
+  fakeMessage,
+  makeMemoryStorage,
+  sid,
+  summary,
+  wid,
+  workspace,
 } from './fakes.ts'
 import type { Config } from '../src/config.ts'
 
@@ -41,7 +51,10 @@ async function setup(options: { config?: Config } = {}) {
   const sessions = new FakeSessions()
   const agents = new FakeAgents()
   const memory = makeMemoryStorage()
-  const config = options.config ?? { workerAgentPreset: 'standard', maxWorkers: 3 }
+  const config = options.config ?? {
+    workerAgentPreset: 'standard',
+    maxWorkers: 3,
+  }
   ctx.provide('im', im.asIm() as never)
   ctx.provide('workspaceRegistry', registry.asRegistry() as never)
   ctx.provide('sessionController', sessions.asSessions() as never)
@@ -53,19 +66,36 @@ async function setup(options: { config?: Config } = {}) {
   for (let waited = 0; waited < 2000; waited += 10) {
     service = ctx.get('superagentLite') as SuperagentService | undefined
     if (service !== undefined && service.store.isOpen) break
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await new Promise((resolve) => setTimeout(resolve, 10))
   }
-  if (service === undefined || !service.store.isOpen) throw new Error('SuperagentService did not open its store')
+  if (!service?.store.isOpen)
+    throw new Error('SuperagentService did not open its store')
   const routerSession = sid('router-1')
   const routerKey = 'im:dispatcher:lark'
   const router = im.addRouter(routerKey, routerSession)
   const defaultTrigger = fakeMessage()
   im.setTrigger(routerSession, defaultTrigger)
   im.addMessage(defaultTrigger)
-  return { service, im, registry, sessions, agents, memory, router, routerKey, routerSession, config }
+  return {
+    service,
+    im,
+    registry,
+    sessions,
+    agents,
+    memory,
+    router,
+    routerKey,
+    routerSession,
+    config,
+  }
 }
 
-function addWorkspace(registry: FakeRegistry, path: string, title?: string, id = wid('ws-1')): Workspace {
+function addWorkspace(
+  registry: FakeRegistry,
+  path: string,
+  title?: string,
+  id = wid('ws-1'),
+): Workspace {
   const ws = workspace(path, title, id)
   registry.items.push(ws)
   return ws
@@ -75,7 +105,13 @@ function signal(): AbortSignal {
   return new AbortController().signal
 }
 
-function workerRecord(overrides: Partial<WorkerRecord> & Pick<WorkerRecord, 'sessionId' | 'routerKey' | 'workspaceId' | 'workspacePath'>): WorkerRecord {
+function workerRecord(
+  overrides: Partial<WorkerRecord> &
+    Pick<
+      WorkerRecord,
+      'sessionId' | 'routerKey' | 'workspaceId' | 'workspacePath'
+    >,
+): WorkerRecord {
   return {
     chatKey: chatKey('lark:app|oc_1'),
     createdAt: 1,
@@ -86,17 +122,30 @@ function workerRecord(overrides: Partial<WorkerRecord> & Pick<WorkerRecord, 'ses
 
 describe('SuperagentService worker_start', () => {
   it('creates a Worker in an existing Workspace, renames it, maps it, and sends the first prompt', async () => {
-    const { service, im, registry, sessions, router, routerKey, routerSession } = await setup()
+    const {
+      service,
+      im,
+      registry,
+      sessions,
+      router,
+      routerKey,
+      routerSession,
+    } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     const trigger = fakeMessage({ chat: chatKey('lark:app|oc_1') })
     im.setTrigger(routerSession, trigger)
     im.addMessage(trigger)
     const before = Date.now()
-    const result = await service.startWorker({
-      workspace: ws.id,
-      prompt: 'fix the login page',
-      title: 'Fix login',
-    }, router, 'call-1', signal())
+    const result = await service.startWorker(
+      {
+        workspace: ws.id,
+        prompt: 'fix the login page',
+        title: 'Fix login',
+      },
+      router,
+      'call-1',
+      signal(),
+    )
     const after = Date.now()
     expect(result).toMatchObject({
       session_id: 'worker-1',
@@ -104,8 +153,14 @@ describe('SuperagentService worker_start', () => {
       workspace: { id: ws.id, title: 'cc', path: '/work/cc' },
       created_workspace: false,
     })
-    expect(sessions.createRequests[0]).toMatchObject({ workspaceId: ws.id, agentPreset: 'standard' })
-    expect(sessions.renameRequests[0]).toEqual({ sessionId: sid('worker-1'), title: 'Fix login' })
+    expect(sessions.createRequests[0]).toMatchObject({
+      workspaceId: ws.id,
+      agentPreset: 'standard',
+    })
+    expect(sessions.renameRequests[0]).toEqual({
+      sessionId: sid('worker-1'),
+      title: 'Fix login',
+    })
     expect(sessions.promptRequests).toHaveLength(1)
     expect(sessions.promptRequests[0]).toMatchObject({
       sessionId: sid('worker-1'),
@@ -135,23 +190,35 @@ describe('SuperagentService worker_start', () => {
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     const trigger = fakeMessage({ chat: chatKey('lark:app|oc_old') })
     im.setTrigger(routerSession, trigger)
-    await service.startWorker({
-      workspace: ws.id,
-      prompt: 'work',
-      chat: 'lark:app|oc_explicit',
-    }, router, 'call-1', signal())
+    await service.startWorker(
+      {
+        workspace: ws.id,
+        prompt: 'work',
+        chat: 'lark:app|oc_explicit',
+      },
+      router,
+      'call-1',
+      signal(),
+    )
     const record = service.store.get(sid('worker-1'))
     expect(record?.chatKey).toBe(chatKey('lark:app|oc_explicit'))
     expect(record?.triggerKey).toBe(trigger.key)
   })
 
   it('rejects when neither chat nor trigger is available', async () => {
-    const { service, im, registry, sessions, router, routerSession } = await setup()
+    const { service, im, registry, sessions, router, routerSession } =
+      await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     // Remove the setup's default trigger to model a turn started without an IM message.
     im.triggers.delete(routerSession)
-    await expect(service.startWorker({ workspace: ws.id, prompt: 'work' }, router, 'call-1', signal()))
-      .rejects.toMatchObject({ code: 'chat_unavailable' })
+    await expect(
+      service.startWorker(
+        { workspace: ws.id, prompt: 'work' },
+        router,
+        'call-1',
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'chat_unavailable' })
     expect(sessions.createRequests).toHaveLength(0)
   })
 
@@ -159,7 +226,12 @@ describe('SuperagentService worker_start', () => {
     const parent = await tempDir()
     const target = join(parent, 'new-app')
     const { service, registry, router } = await setup()
-    const result = await service.startWorker({ workspace: target, prompt: 'build a readme' }, router, 'call-1', signal())
+    const result = await service.startWorker(
+      { workspace: target, prompt: 'build a readme' },
+      router,
+      'call-1',
+      signal(),
+    )
     expect(result.created_workspace).toBe(true)
     expect(result.workspace).toMatchObject({ title: 'new-app', path: target })
     expect(registry.items).toHaveLength(1)
@@ -167,14 +239,26 @@ describe('SuperagentService worker_start', () => {
   })
 
   it('enforces maxWorkers before resolving a Workspace or creating a Session', async () => {
-    const { service, registry, sessions, agents, router, routerKey } = await setup({ config: { workerAgentPreset: 'standard', maxWorkers: 1 } })
+    const { service, registry, sessions, agents, router, routerKey } =
+      await setup({ config: { workerAgentPreset: 'standard', maxWorkers: 1 } })
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await service.store.put(workerRecord({
-      sessionId: sid('running-1'), routerKey, workspaceId: ws.id, workspacePath: ws.path,
-    }))
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('running-1'),
+        routerKey,
+        workspaceId: ws.id,
+        workspacePath: ws.path,
+      }),
+    )
     agents.set(fakeAgent(sid('running-1'), 'running'))
-    await expect(service.startWorker({ workspace: join(ws.path, 'unused'), prompt: 'work' }, router, 'call-1', signal()))
-      .rejects.toMatchObject({ code: 'worker_limit' })
+    await expect(
+      service.startWorker(
+        { workspace: join(ws.path, 'unused'), prompt: 'work' },
+        router,
+        'call-1',
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'worker_limit' })
     expect(sessions.createRequests).toHaveLength(0)
     expect(registry.items).toHaveLength(1)
   })
@@ -183,16 +267,28 @@ describe('SuperagentService worker_start', () => {
     const { service, registry, sessions, router } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     sessions.promptError = new Error('delivery disabled')
-    await expect(service.startWorker({ workspace: ws.id, prompt: 'work' }, router, 'call-1', signal()))
-      .rejects.toMatchObject({
-        code: 'prompt_failed',
-        message: expect.stringContaining('session_id=worker-1'),
-      })
+    await expect(
+      service.startWorker(
+        { workspace: ws.id, prompt: 'work' },
+        router,
+        'call-1',
+        signal(),
+      ),
+    ).rejects.toMatchObject({
+      code: 'prompt_failed',
+      message: expect.stringContaining('session_id=worker-1'),
+    })
     expect(service.store.get(sid('worker-1'))).toBeDefined()
     expect(service.store.get(sid('worker-1'))?.promptedAt).toBeUndefined()
     sessions.promptError = undefined
-    await expect(service.sendWorker({ session_id: 'worker-1', prompt: 'retry' }, router, 'call-2', signal()))
-      .resolves.toEqual({ accepted: true })
+    await expect(
+      service.sendWorker(
+        { session_id: 'worker-1', prompt: 'retry' },
+        router,
+        'call-2',
+        signal(),
+      ),
+    ).resolves.toEqual({ accepted: true })
     expect(service.store.get(sid('worker-1'))?.promptedAt).toBeDefined()
   })
 
@@ -200,8 +296,14 @@ describe('SuperagentService worker_start', () => {
     const { service, registry, sessions, router } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     sessions.createError = new Error('no session')
-    await expect(service.startWorker({ workspace: ws.id, prompt: 'work' }, router, 'call-1', signal()))
-      .rejects.toMatchObject({ code: 'session_create_failed' })
+    await expect(
+      service.startWorker(
+        { workspace: ws.id, prompt: 'work' },
+        router,
+        'call-1',
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'session_create_failed' })
     expect(service.store.all()).toHaveLength(0)
     expect(sessions.promptRequests).toHaveLength(0)
   })
@@ -209,8 +311,14 @@ describe('SuperagentService worker_start', () => {
   it('rejects blank prompts', async () => {
     const { service, registry, router } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await expect(service.startWorker({ workspace: ws.id, prompt: '   ' }, router, 'call-1', signal()))
-      .rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(
+      service.startWorker(
+        { workspace: ws.id, prompt: '   ' },
+        router,
+        'call-1',
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
   })
 })
 
@@ -220,18 +328,39 @@ describe('SuperagentService worker_list', () => {
     const { service, registry, routerKey, agents } = world
     const w1 = addWorkspace(registry, '/work/one', 'one', wid('ws-1'))
     const w2 = addWorkspace(registry, '/work/two', 'two', wid('ws-2'))
-    await service.store.put(workerRecord({
-      sessionId: sid('w-a'), routerKey, workspaceId: w1.id, workspacePath: w1.path,
-      updatedAt: 20, createdAt: 1, latestReport: 'halfway', latestReportAt: 21,
-    }))
-    await service.store.put(workerRecord({
-      sessionId: sid('w-b'), routerKey, workspaceId: w2.id, workspacePath: w2.path,
-      updatedAt: 30, createdAt: 2, title: 'B',
-    }))
-    await service.store.put(workerRecord({
-      sessionId: sid('w-c'), routerKey: 'im:dispatcher:other', workspaceId: w1.id, workspacePath: w1.path,
-      updatedAt: 40, createdAt: 3,
-    }))
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-a'),
+        routerKey,
+        workspaceId: w1.id,
+        workspacePath: w1.path,
+        updatedAt: 20,
+        createdAt: 1,
+        latestReport: 'halfway',
+        latestReportAt: 21,
+      }),
+    )
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-b'),
+        routerKey,
+        workspaceId: w2.id,
+        workspacePath: w2.path,
+        updatedAt: 30,
+        createdAt: 2,
+        title: 'B',
+      }),
+    )
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-c'),
+        routerKey: 'im:dispatcher:other',
+        workspaceId: w1.id,
+        workspacePath: w1.path,
+        updatedAt: 40,
+        createdAt: 3,
+      }),
+    )
     agents.set(fakeAgent(sid('w-a'), 'running'))
     // w-b is cold, w-c is idle live.
     agents.set(fakeAgent(sid('w-c'), 'idle'))
@@ -241,7 +370,10 @@ describe('SuperagentService worker_list', () => {
   it('lists only the current Router, sorted by updatedAt, with derived status and workspace', async () => {
     const { service, router } = await seed()
     const result = await service.listWorkers({}, router, signal())
-    expect(result.workers.map(worker => worker.session_id)).toEqual(['w-b', 'w-a'])
+    expect(result.workers.map((worker) => worker.session_id)).toEqual([
+      'w-b',
+      'w-a',
+    ])
     expect(result.workers[0]).toMatchObject({
       session_id: 'w-b',
       title: 'B',
@@ -261,27 +393,46 @@ describe('SuperagentService worker_list', () => {
 
   it('filters by a resolved Workspace without creating one', async () => {
     const { service, registry, router } = await seed()
-    const result = await service.listWorkers({ workspace: 'one' }, router, signal())
-    expect(result.workers.map(worker => worker.session_id)).toEqual(['w-a'])
+    const result = await service.listWorkers(
+      { workspace: 'one' },
+      router,
+      signal(),
+    )
+    expect(result.workers.map((worker) => worker.session_id)).toEqual(['w-a'])
     const count = registry.items.length
-    await expect(service.listWorkers({ workspace: 'missing' }, router, signal()))
-      .rejects.toMatchObject({ code: 'workspace_invalid_path' })
+    await expect(
+      service.listWorkers({ workspace: 'missing' }, router, signal()),
+    ).rejects.toMatchObject({ code: 'workspace_invalid_path' })
     expect(registry.items).toHaveLength(count)
   })
 
   it('reports idle for a live idle Worker and unknown for an archived one', async () => {
     const { service, registry, agents, router, routerKey } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await service.store.put(workerRecord({
-      sessionId: sid('w-live'), routerKey, workspaceId: ws.id, workspacePath: ws.path, updatedAt: 2,
-    }))
-    await service.store.put(workerRecord({
-      sessionId: sid('w-archived'), routerKey, workspaceId: ws.id, workspacePath: ws.path, updatedAt: 1,
-    }))
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-live'),
+        routerKey,
+        workspaceId: ws.id,
+        workspacePath: ws.path,
+        updatedAt: 2,
+      }),
+    )
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-archived'),
+        routerKey,
+        workspaceId: ws.id,
+        workspacePath: ws.path,
+        updatedAt: 1,
+      }),
+    )
     agents.set(fakeAgent(sid('w-live'), 'idle'))
     registry.archivedSessionIds = [sid('w-archived')]
     const result = await service.listWorkers({}, router, signal())
-    expect(result.workers.map(worker => [worker.session_id, worker.status])).toEqual([
+    expect(
+      result.workers.map((worker) => [worker.session_id, worker.status]),
+    ).toEqual([
       ['w-live', 'idle'],
       ['w-archived', 'unknown'],
     ])
@@ -290,10 +441,18 @@ describe('SuperagentService worker_list', () => {
   it('derives status from Session summaries when no Agent is live', async () => {
     const { service, registry, sessions, router, routerKey } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await service.store.put(workerRecord({
-      sessionId: sid('w-summary'), routerKey, workspaceId: ws.id, workspacePath: ws.path, updatedAt: 1,
-    }))
-    sessions.summaries = [summary(sid('w-summary'), { agentAvailable: true, running: true })]
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-summary'),
+        routerKey,
+        workspaceId: ws.id,
+        workspacePath: ws.path,
+        updatedAt: 1,
+      }),
+    )
+    sessions.summaries = [
+      summary(sid('w-summary'), { agentAvailable: true, running: true }),
+    ]
     const result = await service.listWorkers({}, router, signal())
     expect(result.workers[0]?.status).toBe('running')
   })
@@ -303,52 +462,100 @@ describe('SuperagentService worker_send and worker_cancel', () => {
   it('validates Router ownership and existence', async () => {
     const { service, im, registry, router } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await service.startWorker({ workspace: ws.id, prompt: 'first' }, router, 'call-1', signal())
+    await service.startWorker(
+      { workspace: ws.id, prompt: 'first' },
+      router,
+      'call-1',
+      signal(),
+    )
     const other = im.addRouter('im:dispatcher:other', sid('router-2'))
-    await expect(service.sendWorker({ session_id: 'worker-1', prompt: 'more' }, other, 'call-2', signal()))
-      .rejects.toMatchObject({ code: 'worker_not_owned' })
-    await expect(service.cancelWorker({ session_id: 'worker-1' }, other))
-      .rejects.toMatchObject({ code: 'worker_not_owned' })
-    await expect(service.sendWorker({ session_id: 'missing', prompt: 'more' }, router, 'call-2', signal()))
-      .rejects.toMatchObject({ code: 'worker_not_found' })
-    await expect(service.sendWorker({ session_id: 'worker-1', prompt: ' ' }, router, 'call-2', signal()))
-      .rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(
+      service.sendWorker(
+        { session_id: 'worker-1', prompt: 'more' },
+        other,
+        'call-2',
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'worker_not_owned' })
+    await expect(
+      service.cancelWorker({ session_id: 'worker-1' }, other),
+    ).rejects.toMatchObject({ code: 'worker_not_owned' })
+    await expect(
+      service.sendWorker(
+        { session_id: 'missing', prompt: 'more' },
+        router,
+        'call-2',
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'worker_not_found' })
+    await expect(
+      service.sendWorker(
+        { session_id: 'worker-1', prompt: ' ' },
+        router,
+        'call-2',
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
   })
 
   it('queues a prompt and treats cold or idle cancel as an accepted no-op', async () => {
     const { service, registry, sessions, agents, router } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await service.startWorker({ workspace: ws.id, prompt: 'first' }, router, 'call-1', signal())
-    await expect(service.sendWorker({ session_id: 'worker-1', prompt: 'more' }, router, 'call-2', signal()))
-      .resolves.toEqual({ accepted: true })
+    await service.startWorker(
+      { workspace: ws.id, prompt: 'first' },
+      router,
+      'call-1',
+      signal(),
+    )
+    await expect(
+      service.sendWorker(
+        { session_id: 'worker-1', prompt: 'more' },
+        router,
+        'call-2',
+        signal(),
+      ),
+    ).resolves.toEqual({ accepted: true })
     expect(sessions.promptRequests.at(-1)).toMatchObject({
       sessionId: sid('worker-1'),
       mode: 'queue',
       requestId: 'worker-send:worker-1:call-2',
       content: [{ type: 'text', text: 'more' }],
     })
-    await expect(service.cancelWorker({ session_id: 'worker-1' }, router)).resolves.toEqual({ accepted: true })
+    await expect(
+      service.cancelWorker({ session_id: 'worker-1' }, router),
+    ).resolves.toEqual({ accepted: true })
     expect(sessions.cancelRequests).toHaveLength(0)
     agents.set(fakeAgent(sid('worker-1'), 'running'))
-    await expect(service.cancelWorker({ session_id: 'worker-1' }, router)).resolves.toEqual({ accepted: true })
+    await expect(
+      service.cancelWorker({ session_id: 'worker-1' }, router),
+    ).resolves.toEqual({ accepted: true })
     expect(sessions.cancelRequests).toHaveLength(1)
     sessions.cancelError = new Error('cancel refused')
-    await expect(service.cancelWorker({ session_id: 'worker-1' }, router))
-      .rejects.toMatchObject({ code: 'cancel_failed' })
+    await expect(
+      service.cancelWorker({ session_id: 'worker-1' }, router),
+    ).rejects.toMatchObject({ code: 'cancel_failed' })
   })
 })
 
 describe('SuperagentService worker_report', () => {
   it('delivers a report to the creating Router with chat header and original trigger', async () => {
-    const { service, im, registry, router, routerKey, routerSession } = await setup()
+    const { service, im, registry, router, routerKey, routerSession } =
+      await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
     const trigger = fakeMessage({ chat: chatKey('lark:app|oc_1') })
     im.setTrigger(routerSession, trigger)
     im.addMessage(trigger)
-    await service.startWorker({ workspace: ws.id, prompt: 'first' }, router, 'call-1', signal())
+    await service.startWorker(
+      { workspace: ws.id, prompt: 'first' },
+      router,
+      'call-1',
+      signal(),
+    )
     const record = service.store.get(sid('worker-1'))!
     const before = Date.now()
-    await expect(service.reportWorker(record, { text: 'result ready' }, 'call-9')).resolves.toEqual({ delivered: true })
+    await expect(
+      service.reportWorker(record, { text: 'result ready' }, 'call-9'),
+    ).resolves.toEqual({ delivered: true })
     const after = Date.now()
     expect(im.deliveries).toHaveLength(1)
     const delivered = im.deliveries[0]!
@@ -374,16 +581,28 @@ describe('SuperagentService worker_report', () => {
   it('rejects oversized or empty reports and unavailable Routers', async () => {
     const { service, im, registry, router, routerKey } = await setup()
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await service.startWorker({ workspace: ws.id, prompt: 'first' }, router, 'call-1', signal())
+    await service.startWorker(
+      { workspace: ws.id, prompt: 'first' },
+      router,
+      'call-1',
+      signal(),
+    )
     const record = service.store.get(sid('worker-1'))!
-    await expect(service.reportWorker(record, { text: 'x'.repeat(MAX_REPORT_CHARS + 1) }, 'call-2'))
-      .rejects.toMatchObject({ code: 'report_too_long' })
-    await expect(service.reportWorker(record, { text: '  ' }, 'call-2'))
-      .rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(
+      service.reportWorker(
+        record,
+        { text: 'x'.repeat(MAX_REPORT_CHARS + 1) },
+        'call-2',
+      ),
+    ).rejects.toMatchObject({ code: 'report_too_long' })
+    await expect(
+      service.reportWorker(record, { text: '  ' }, 'call-2'),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
     im.recordsByKey.delete(routerKey)
     im.recordsBySession.delete(sid('router-1'))
-    await expect(service.reportWorker(record, { text: 'ok' }, 'call-3'))
-      .rejects.toMatchObject({ code: 'router_unavailable' })
+    await expect(
+      service.reportWorker(record, { text: 'ok' }, 'call-3'),
+    ).rejects.toMatchObject({ code: 'router_unavailable' })
   })
 
   it('reports delivery failures and tolerates a missing trigger message', async () => {
@@ -392,14 +611,22 @@ describe('SuperagentService worker_report', () => {
     const trigger = fakeMessage()
     im.setTrigger(routerSession, trigger)
     im.messages.delete(trigger.key)
-    await service.startWorker({ workspace: ws.id, prompt: 'first' }, router, 'call-1', signal())
+    await service.startWorker(
+      { workspace: ws.id, prompt: 'first' },
+      router,
+      'call-1',
+      signal(),
+    )
     const record = service.store.get(sid('worker-1'))!
     im.deliverError = new Error('offline')
-    await expect(service.reportWorker(record, { text: 'ok' }, 'call-2'))
-      .rejects.toMatchObject({ code: 'report_delivery_failed' })
+    await expect(
+      service.reportWorker(record, { text: 'ok' }, 'call-2'),
+    ).rejects.toMatchObject({ code: 'report_delivery_failed' })
     im.deliverError = undefined
     // triggerKey is stored but no history message exists -> trigger omitted, report still delivered.
-    await expect(service.reportWorker(record, { text: 'ok' }, 'call-3')).resolves.toEqual({ delivered: true })
+    await expect(
+      service.reportWorker(record, { text: 'ok' }, 'call-3'),
+    ).resolves.toEqual({ delivered: true })
     expect(im.deliveries.at(-1)?.delivery.trigger).toBeUndefined()
   })
 })
@@ -419,12 +646,22 @@ describe('SuperagentService workspace_list', () => {
     }
     const plain = workspace('/work/plain', 'Plain', wid('ws-p'))
     registry.items.push(alpha, beta, plain)
-    await service.store.put(workerRecord({
-      sessionId: sid('w-run'), routerKey, workspaceId: alpha.id, workspacePath: alpha.path,
-    }))
-    await service.store.put(workerRecord({
-      sessionId: sid('w-idle'), routerKey, workspaceId: alpha.id, workspacePath: alpha.path,
-    }))
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-run'),
+        routerKey,
+        workspaceId: alpha.id,
+        workspacePath: alpha.path,
+      }),
+    )
+    await service.store.put(
+      workerRecord({
+        sessionId: sid('w-idle'),
+        routerKey,
+        workspaceId: alpha.id,
+        workspacePath: alpha.path,
+      }),
+    )
     agents.set(fakeAgent(sid('w-run'), 'running'))
     agents.set(fakeAgent(sid('w-idle'), 'idle'))
     sessions.summaries = [
@@ -433,7 +670,11 @@ describe('SuperagentService workspace_list', () => {
       summary(sid('s-3'), { updatedAt: 500 }),
     ]
     const result = await service.workspaceList(signal())
-    expect(result.workspaces.map(item => item.id)).toEqual(['ws-a', 'ws-b', 'ws-p'])
+    expect(result.workspaces.map((item) => item.id)).toEqual([
+      'ws-a',
+      'ws-b',
+      'ws-p',
+    ])
     expect(result.workspaces[0]).toEqual({
       id: 'ws-a',
       title: 'Alpha',
@@ -444,10 +685,16 @@ describe('SuperagentService workspace_list', () => {
       lastActiveAt: 1000,
     })
     expect(result.workspaces[1]).toMatchObject({
-      id: 'ws-b', status: 'missing-dir', sessionCount: 1, activeWorkerCount: 0, lastActiveAt: 500,
+      id: 'ws-b',
+      status: 'missing-dir',
+      sessionCount: 1,
+      activeWorkerCount: 0,
+      lastActiveAt: 500,
     })
     expect(result.workspaces[2]).toMatchObject({
-      id: 'ws-p', sessionCount: 0, activeWorkerCount: 0,
+      id: 'ws-p',
+      sessionCount: 0,
+      activeWorkerCount: 0,
     })
     expect('lastActiveAt' in result.workspaces[2]!).toBe(false)
   })
@@ -455,21 +702,44 @@ describe('SuperagentService workspace_list', () => {
 
 describe('role checks', () => {
   it('allows Router tools only from an official dispatcher and Worker tools only from mapped Workers', async () => {
-    const { service, im, registry, router, routerKey, routerSession } = await setup()
-    const routerCall = { agent: { session: { id: routerSession } } } as unknown as ToolRunContext
+    const { service, im, registry, router, routerKey, routerSession } =
+      await setup()
+    const routerCall = {
+      agent: { session: { id: routerSession } },
+    } as unknown as ToolRunContext
     expect(requireRouterCall(im.asIm(), routerCall)).toBe(router)
-    const other = im.addRouter('im:dispatcher:other', sid('router-2'), { owner: 'dispatch' })
-    const wrongOwnerCall = { agent: { session: { id: other.sessionId } } } as unknown as ToolRunContext
-    expect(() => requireRouterCall(im.asIm(), wrongOwnerCall)).toThrow('router_required')
-    expect(() => requireRouterCall(im.asIm(), { agent: undefined } as unknown as ToolRunContext))
-      .toThrow('router_required')
+    const other = im.addRouter('im:dispatcher:other', sid('router-2'), {
+      owner: 'dispatch',
+    })
+    const wrongOwnerCall = {
+      agent: { session: { id: other.sessionId } },
+    } as unknown as ToolRunContext
+    expect(() => requireRouterCall(im.asIm(), wrongOwnerCall)).toThrow(
+      'router_required',
+    )
+    expect(() =>
+      requireRouterCall(im.asIm(), {
+        agent: undefined,
+      } as unknown as ToolRunContext),
+    ).toThrow('router_required')
     const ws = addWorkspace(registry, '/work/cc', 'cc')
-    await service.startWorker({ workspace: ws.id, prompt: 'work' }, router, 'call-1', signal())
+    await service.startWorker(
+      { workspace: ws.id, prompt: 'work' },
+      router,
+      'call-1',
+      signal(),
+    )
     const worker = service.store.get(sid('worker-1'))!
-    const workerCall = { agent: { session: { id: sid('worker-1') } } } as unknown as ToolRunContext
+    const workerCall = {
+      agent: { session: { id: sid('worker-1') } },
+    } as unknown as ToolRunContext
     expect(requireWorkerCall(service.store, workerCall)).toBe(worker)
-    const stranger = { agent: { session: { id: sid('not-a-worker') } } } as unknown as ToolRunContext
-    expect(() => requireWorkerCall(service.store, stranger)).toThrow('worker_not_owned')
+    const stranger = {
+      agent: { session: { id: sid('not-a-worker') } },
+    } as unknown as ToolRunContext
+    expect(() => requireWorkerCall(service.store, stranger)).toThrow(
+      'worker_not_owned',
+    )
     expect(routerKey).toBe('im:dispatcher:lark')
     expect(im.recordsByKey.has(routerKey)).toBe(true)
   })
@@ -478,7 +748,9 @@ describe('role checks', () => {
 describe('SuperagentService listImSessions', () => {
   it('lists every dsh-im hosted session newest first and marks dispatcher routers', async () => {
     const { service, im, router } = await setup()
-    const other = im.addRouter('dispatch:chat:lark|oc_1', sid('router-2'), { owner: 'dispatch' })
+    const other = im.addRouter('dispatch:chat:lark|oc_1', sid('router-2'), {
+      owner: 'dispatch',
+    })
     router.lastActiveAt = 100
     other.lastActiveAt = 200
     other.generation = 2

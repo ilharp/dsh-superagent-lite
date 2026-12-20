@@ -1,9 +1,11 @@
 import { z } from 'zod'
-import { Service, type Context } from '@deepseek-ai/cordis'
+import { Service } from '@deepseek-ai/cordis'
+import type { Context } from '@deepseek-ai/cordis'
 import type { ImChatKey, ImMessageKey } from '@deepseek-ai/dsh-im'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
-import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
+import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 
 /** Durable mapping from a Worker Session to the Router task that created it. */
 export interface WorkerRecord {
@@ -21,10 +23,18 @@ export interface WorkerRecord {
   latestReportAt?: number
 }
 
-const storedSessionId = z.string().transform((value): SessionId => value as SessionId)
-const storedWorkspaceId = z.string().transform((value): WorkspaceId => value as WorkspaceId)
-const storedChatKey = z.string().transform((value): ImChatKey => value as ImChatKey)
-const storedMessageKey = z.string().transform((value): ImMessageKey => value as ImMessageKey)
+const storedSessionId = z
+  .string()
+  .transform((value): SessionId => value as SessionId)
+const storedWorkspaceId = z
+  .string()
+  .transform((value): WorkspaceId => value as WorkspaceId)
+const storedChatKey = z
+  .string()
+  .transform((value): ImChatKey => value as ImChatKey)
+const storedMessageKey = z
+  .string()
+  .transform((value): ImMessageKey => value as ImMessageKey)
 
 const workerRecordSchema = z.object({
   sessionId: storedSessionId,
@@ -102,12 +112,16 @@ export class WorkerStore extends Service {
     await this.table().put(record.sessionId, record)
   }
 
-  async update(sessionId: SessionId, update: (record: WorkerRecord) => WorkerRecord): Promise<WorkerRecord> {
+  async update(
+    sessionId: SessionId,
+    update: (record: WorkerRecord) => WorkerRecord,
+  ): Promise<WorkerRecord> {
     return await this.table().update(sessionId, update)
   }
 
   private table() {
-    if (this.domain === undefined) throw new Error('superagent-lite worker store is not open')
+    if (this.domain === undefined)
+      throw new Error('superagent-lite worker store is not open')
     return this.domain.table('workers')
   }
 }

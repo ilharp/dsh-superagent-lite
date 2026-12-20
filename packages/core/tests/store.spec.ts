@@ -1,6 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
-import { WorkerStore, type WorkerRecord } from '../src/store.ts'
+import { WorkerStore } from '../src/store.ts'
+import type { WorkerRecord } from '../src/store.ts'
 import { chatKey, makeMemoryStorage, sid, wid } from './fakes.ts'
 
 async function mount() {
@@ -45,7 +46,7 @@ describe('WorkerStore Service', () => {
     expect(store.has(sid('w-1'))).toBe(true)
     expect(store.get(sid('w-1'))?.routerKey).toBe('im:dispatcher:lark')
     expect(store.all()).toHaveLength(1)
-    await store.update(sid('w-1'), current => ({ ...current, updatedAt: 2 }))
+    await store.update(sid('w-1'), (current) => ({ ...current, updatedAt: 2 }))
     expect(store.get(sid('w-1'))?.updatedAt).toBe(2)
     await fiber.dispose()
     expect(closeCount()).toBe(1)

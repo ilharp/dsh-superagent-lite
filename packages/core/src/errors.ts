@@ -21,7 +21,11 @@ export type SuperagentErrorCode =
 
 /** A typed Superagent Lite failure; the code is part of the model-visible message. */
 export class SuperagentError extends HarnessError {
-  constructor(code: SuperagentErrorCode, message: string, options?: ErrorOptions) {
+  constructor(
+    code: SuperagentErrorCode,
+    message: string,
+    options?: ErrorOptions,
+  ) {
     super(`${code}: ${message}`, code, options)
     this.name = 'SuperagentError'
   }

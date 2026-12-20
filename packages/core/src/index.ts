@@ -28,20 +28,42 @@ export { Config } from './config.ts'
 export type { Config as SuperagentConfig } from './config.ts'
 export { SuperagentError } from './errors.ts'
 export type { SuperagentErrorCode } from './errors.ts'
-export { completionNoticeText, escapeAttribute, WorkerNotifier } from './notices.ts'
+export {
+  completionNoticeText,
+  escapeAttribute,
+  WorkerNotifier,
+} from './notices.ts'
 export { IM_SESSIONS_PATH } from './protocol.ts'
 export type { ImSessionListEntry, ImSessionListResponse } from './protocol.ts'
-export { ROUTER_PROMPT, ROUTER_PROMPT_SECTION, WORKER_PROMPT, WORKER_PROMPT_SECTION } from './prompts.ts'
+export {
+  ROUTER_PROMPT,
+  ROUTER_PROMPT_SECTION,
+  WORKER_PROMPT,
+  WORKER_PROMPT_SECTION,
+} from './prompts.ts'
 export { applyTools } from './tools.ts'
-export { MAX_REPORT_CHARS, WORKER_LIST_LIMIT, SuperagentService } from './workers.ts'
+export {
+  MAX_REPORT_CHARS,
+  WORKER_LIST_LIMIT,
+  SuperagentService,
+} from './workers.ts'
 export type {
-  WorkerCancelInput, WorkerListEntry, WorkerListInput, WorkerReportInput,
-  WorkerSendInput, WorkerStartInput, WorkerStartResult, WorkspaceView,
+  WorkerCancelInput,
+  WorkerListEntry,
+  WorkerListInput,
+  WorkerReportInput,
+  WorkerSendInput,
+  WorkerStartInput,
+  WorkerStartResult,
+  WorkspaceView,
 } from './workers.ts'
 export { superagentLiteDomain, WorkerStore } from './store.ts'
 export type { SuperagentLiteDomain, WorkerRecord } from './store.ts'
 export { WorkspaceManager } from './workspace.ts'
-export type { WorkspaceManagerOptions, WorkspaceResolution } from './workspace.ts'
+export type {
+  WorkspaceManagerOptions,
+  WorkspaceResolution,
+} from './workspace.ts'
 
 /** Cordis plugin name. */
 export const name = 'superagent-lite'

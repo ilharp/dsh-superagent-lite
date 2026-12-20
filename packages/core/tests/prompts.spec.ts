@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import {
-  ROUTER_PROMPT, ROUTER_PROMPT_SECTION, registerPrompts, WORKER_PROMPT, WORKER_PROMPT_SECTION,
+  ROUTER_PROMPT,
+  ROUTER_PROMPT_SECTION,
+  registerPrompts,
+  WORKER_PROMPT,
+  WORKER_PROMPT_SECTION,
 } from '../src/prompts.ts'
 import { sid } from './fakes.ts'
 
@@ -10,7 +14,8 @@ interface CapturedSection {
   name: string
   order: number
   interpolate?: boolean
-  text: string | ((context: { agent?: { session: { id: SessionId } } }) => string)
+  text:
+    string | ((context: { agent?: { session: { id: SessionId } } }) => string)
 }
 
 function capture() {
@@ -26,9 +31,14 @@ function capture() {
   return { sections, ctx: ctx as unknown as Context }
 }
 
-function render(section: CapturedSection, sessionId: SessionId | undefined): string {
+function render(
+  section: CapturedSection,
+  sessionId: SessionId | undefined,
+): string {
   if (typeof section.text === 'string') return section.text
-  return section.text(sessionId === undefined ? {} : { agent: { session: { id: sessionId } } })
+  return section.text(
+    sessionId === undefined ? {} : { agent: { session: { id: sessionId } } },
+  )
 }
 
 describe('role prompt sections', () => {
@@ -38,10 +48,10 @@ describe('role prompt sections', () => {
     const worker = sid('worker-1')
     const other = sid('other')
     registerPrompts(ctx, {
-      isRouter: sessionId => sessionId === router,
-      isWorker: sessionId => sessionId === worker,
+      isRouter: (sessionId) => sessionId === router,
+      isWorker: (sessionId) => sessionId === worker,
     })
-    expect(sections.map(section => [section.name, section.order])).toEqual([
+    expect(sections.map((section) => [section.name, section.order])).toEqual([
       [ROUTER_PROMPT_SECTION.name, ROUTER_PROMPT_SECTION.order],
       [WORKER_PROMPT_SECTION.name, WORKER_PROMPT_SECTION.order],
     ])
@@ -60,11 +70,15 @@ describe('role prompt sections', () => {
 
   it('keeps the guidance text focused on Router and Worker duties', () => {
     expect(ROUTER_PROMPT).toContain('do not do project work yourself')
-    expect(ROUTER_PROMPT).toContain('end your turn instead of sleeping or polling')
+    expect(ROUTER_PROMPT).toContain(
+      'end your turn instead of sleeping or polling',
+    )
     expect(ROUTER_PROMPT).toContain('worker_start')
     expect(ROUTER_PROMPT).toContain('worker_report')
     expect(WORKER_PROMPT).toContain('worker_report')
     expect(WORKER_PROMPT).toContain('completion notice')
-    expect(WORKER_PROMPT).toContain('Do not try to contact the IM user directly')
+    expect(WORKER_PROMPT).toContain(
+      'Do not try to contact the IM user directly',
+    )
   })
 })

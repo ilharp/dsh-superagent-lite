@@ -7,7 +7,11 @@ import type { WorkerRecord, WorkerStore } from './store.ts'
 
 /** Escape one attribute value placed inside the `<im-chat>` header. */
 export function escapeAttribute(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
 }
 
 /** A finished turn captured from the Worker Session log. */
@@ -56,17 +60,24 @@ function describeOutcome(turn: FinishedTurn): string {
 }
 
 function workerLabel(record: WorkerRecord): string {
-  return record.title === undefined ? record.sessionId : `${record.title} (${record.sessionId})`
+  return record.title === undefined
+    ? record.sessionId
+    : `${record.title} (${record.sessionId})`
 }
 
 /** Build the model-visible completion notice for one settled Worker activity. */
-export function completionNoticeText(record: WorkerRecord, turn: FinishedTurn): string {
+export function completionNoticeText(
+  record: WorkerRecord,
+  turn: FinishedTurn,
+): string {
   const lines = [
     `<im-chat key="${escapeAttribute(record.chatKey)}" />`,
     `Worker ${workerLabel(record)} ${describeOutcome(turn)}.`,
   ]
   if (turn.lastTool === 'worker_report') {
-    lines.push('It sent a report just before finishing, so its closing message is omitted.')
+    lines.push(
+      'It sent a report just before finishing, so its closing message is omitted.',
+    )
   } else if (turn.output !== undefined) {
     lines.push('Its closing message:', turn.output)
   } else {
@@ -106,13 +117,18 @@ export class WorkerNotifier {
       }
       case 'turn/end': {
         const reason = event.data.reason
-        const errorCode = reason.kind === 'error' ? reason.error.code : undefined
+        const errorCode =
+          reason.kind === 'error' ? reason.error.code : undefined
         state.lastTurn = {
           endSeq: String(event.seq),
           reasonKind: reason.kind,
           ...(errorCode === undefined ? {} : { errorCode }),
-          ...(state.currentOutput === undefined ? {} : { output: state.currentOutput }),
-          ...(state.currentTool === undefined ? {} : { lastTool: state.currentTool }),
+          ...(state.currentOutput === undefined
+            ? {}
+            : { output: state.currentOutput }),
+          ...(state.currentTool === undefined
+            ? {}
+            : { lastTool: state.currentTool }),
         }
         state.currentOutput = undefined
         state.currentTool = undefined
@@ -145,7 +161,12 @@ export class WorkerNotifier {
   private stateOf(sessionId: SessionId): WorkerActivityState {
     let state = this.states.get(sessionId)
     if (state === undefined) {
-      state = { active: false, currentOutput: undefined, currentTool: undefined, lastTurn: undefined }
+      state = {
+        active: false,
+        currentOutput: undefined,
+        currentTool: undefined,
+        lastTurn: undefined,
+      }
       this.states.set(sessionId, state)
     }
     return state
@@ -161,7 +182,8 @@ export class WorkerNotifier {
       await agent.whenIdle()
       if (this.agents.get(sessionId) !== agent) return
       if (agent.status === 'running') return
-      if (agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0) return
+      if (agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0)
+        return
       const state = this.states.get(sessionId)
       if (state?.active !== true) return
       const record = this.store.get(sessionId)
@@ -171,20 +193,36 @@ export class WorkerNotifier {
       if (turn === undefined) return
       await this.deliver(record, turn)
     } catch (error: unknown) {
-      this.logger.warn('superagent-lite: completion notice failed for worker %s: %s', sessionId, String(error))
+      this.logger.warn(
+        'superagent-lite: completion notice failed for worker %s: %s',
+        sessionId,
+        String(error),
+      )
     } finally {
       this.settling.delete(sessionId)
     }
   }
 
-  private async deliver(record: WorkerRecord, turn: FinishedTurn): Promise<void> {
+  private async deliver(
+    record: WorkerRecord,
+    turn: FinishedTurn,
+  ): Promise<void> {
     const router = this.im.sessions.get(record.routerKey)
     if (router === undefined) {
-      this.logger.warn('superagent-lite: router %s is unavailable; completion notice for worker %s skipped', record.routerKey, record.sessionId)
+      this.logger.warn(
+        'superagent-lite: router %s is unavailable; completion notice for worker %s skipped',
+        record.routerKey,
+        record.sessionId,
+      )
       return
     }
-    const trigger = record.triggerKey === undefined ? undefined : this.im.history.get(record.triggerKey)
-    const content: ContentBlock[] = [{ type: 'text', text: completionNoticeText(record, turn) }]
+    const trigger =
+      record.triggerKey === undefined
+        ? undefined
+        : this.im.history.get(record.triggerKey)
+    const content: ContentBlock[] = [
+      { type: 'text', text: completionNoticeText(record, turn) },
+    ]
     try {
       await this.im.sessions.deliver(record.routerKey, {
         id: `worker-done:${record.sessionId}:${turn.endSeq}`,
@@ -193,7 +231,11 @@ export class WorkerNotifier {
         ...(trigger === undefined ? {} : { trigger }),
       })
     } catch (error: unknown) {
-      this.logger.warn('superagent-lite: completion notice delivery failed for worker %s: %s', record.sessionId, String(error))
+      this.logger.warn(
+        'superagent-lite: completion notice delivery failed for worker %s: %s',
+        record.sessionId,
+        String(error),
+      )
     }
   }
 }

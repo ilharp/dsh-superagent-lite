@@ -5,7 +5,8 @@
  * @module dsh-superagent-lite/client-api
  */
 import type { Context } from '@deepseek-ai/cordis'
-import { IM_SESSIONS_PATH, type ImSessionListResponse } from './protocol.ts'
+import { IM_SESSIONS_PATH } from './protocol.ts'
+import type { ImSessionListResponse } from './protocol.ts'
 
 /** One exact Fetch route the harness's Connection service registers. */
 interface FetchRoute {
@@ -22,10 +23,16 @@ interface ClientConnection {
   }
 }
 
-function answer(status: number, body: ImSessionListResponse | { error: string }): Response {
+function answer(
+  status: number,
+  body: ImSessionListResponse | { error: string },
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
   })
 }
 
@@ -38,25 +45,33 @@ function errorMessage(error: unknown): string {
  * @param ctx - the plugin context owning the route.
  * @param listSessions - reads the current IM session snapshot from the Host service.
  */
-export function registerClientApi(ctx: Context, listSessions: () => ImSessionListResponse): void {
+export function registerClientApi(
+  ctx: Context,
+  listSessions: () => ImSessionListResponse,
+): void {
   ctx.inject(['connection'], (scoped) => {
-    const registry = (scoped.get('connection') as ClientConnection | undefined)?.fetch
+    const registry = (scoped.get('connection') as ClientConnection | undefined)
+      ?.fetch
     if (registry === undefined) return
     const fetch = async (): Promise<Response> => {
       try {
         return answer(200, listSessions())
       } catch (error: unknown) {
-        scoped.logger.warn('superagent-lite: could not list IM sessions: %s', errorMessage(error))
+        scoped.logger.warn(
+          'superagent-lite: could not list IM sessions: %s',
+          errorMessage(error),
+        )
         return answer(500, { error: 'could not list IM sessions' })
       }
     }
     scoped.effect(
-      () => registry.register({
-        path: IM_SESSIONS_PATH,
-        methods: ['GET'],
-        requestBody: 'buffered',
-        fetch,
-      }),
+      () =>
+        registry.register({
+          path: IM_SESSIONS_PATH,
+          methods: ['GET'],
+          requestBody: 'buffered',
+          fetch,
+        }),
       'superagent-lite: IM session list route',
     )
   })

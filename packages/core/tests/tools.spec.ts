@@ -16,15 +16,20 @@ function register(service: unknown, im: FakeIm) {
     },
   }
   applyTools(ctx as unknown as Context, service as SuperagentService, im.asIm())
-  return new Map(definitions.map(definition => [definition.name, definition]))
+  return new Map(definitions.map((definition) => [definition.name, definition]))
 }
 
-function exec(sessionId: string | undefined, signal = new AbortController().signal): ToolRunContext {
+function exec(
+  sessionId: string | undefined,
+  signal = new AbortController().signal,
+): ToolRunContext {
   return {
     callId: 'call-1',
     name: 'tool',
     arguments: {},
-    ...(sessionId === undefined ? {} : { agent: { session: { id: sid(sessionId) } } }),
+    ...(sessionId === undefined
+      ? {}
+      : { agent: { session: { id: sid(sessionId) } } }),
     signal,
     rootCallId: 'call-1',
     token: Symbol('token'),
@@ -80,14 +85,23 @@ describe('tool registration', () => {
     const { service } = stubService()
     const tools = register(service, im)
     expect([...tools.keys()].sort()).toEqual([
-      'worker_cancel', 'worker_list', 'worker_report', 'worker_send', 'worker_start', 'workspace_list',
+      'worker_cancel',
+      'worker_list',
+      'worker_report',
+      'worker_send',
+      'worker_start',
+      'workspace_list',
     ])
     for (const tool of tools.values()) {
       expect(tool.host).toBe('independent')
     }
     expect(tools.get('workspace_list')?.isConcurrencySafe?.({})).toBe(true)
     expect(tools.get('worker_list')?.isConcurrencySafe?.({})).toBe(true)
-    expect(tools.get('worker_start')?.isConcurrencySafe?.({ workspace: 'x', prompt: 'y' })).not.toBe(true)
+    expect(
+      tools
+        .get('worker_start')
+        ?.isConcurrencySafe?.({ workspace: 'x', prompt: 'y' }),
+    ).not.toBe(true)
   })
 
   it('enforces Router and Worker roles inside tool handlers', async () => {
@@ -96,14 +110,21 @@ describe('tool registration', () => {
     im.addRouter('im:dispatcher:lark', routerSession)
     const { service, calls } = stubService()
     const tools = register(service, im)
-    const listed = await tools.get('workspace_list')!.execute({}, exec('router-1'))
+    const listed = await tools
+      .get('workspace_list')!
+      .execute({}, exec('router-1'))
     expect(listed).toEqual({ workspaces: [] })
     expect(calls).toContain('workspaceList')
-    await expect(tools.get('worker_start')!.execute({ workspace: 'x', prompt: 'y' }, exec('worker-session')))
-      .rejects.toMatchObject({ code: 'router_required' })
-    await expect(tools.get('workspace_list')!.execute({}, exec(undefined)))
-      .rejects.toMatchObject({ code: 'router_required' })
-    await expect(tools.get('worker_report')!.execute({ text: 'hi' }, exec('router-1')))
-      .rejects.toMatchObject({ code: 'worker_not_owned' })
+    await expect(
+      tools
+        .get('worker_start')!
+        .execute({ workspace: 'x', prompt: 'y' }, exec('worker-session')),
+    ).rejects.toMatchObject({ code: 'router_required' })
+    await expect(
+      tools.get('workspace_list')!.execute({}, exec(undefined)),
+    ).rejects.toMatchObject({ code: 'router_required' })
+    await expect(
+      tools.get('worker_report')!.execute({ text: 'hi' }, exec('router-1')),
+    ).rejects.toMatchObject({ code: 'worker_not_owned' })
   })
 })
