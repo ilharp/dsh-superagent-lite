@@ -40,6 +40,7 @@ function exec(
 
 function stubService() {
   const calls: string[] = []
+  const sendInputs: unknown[] = []
   const service = {
     store: {
       get: (id: string) => {
@@ -63,8 +64,9 @@ function stubService() {
       calls.push('listWorkers')
       return { workers: [] }
     },
-    async sendWorker() {
+    async sendWorker(input: unknown) {
       calls.push('sendWorker')
+      sendInputs.push(input)
       return { accepted: true as const }
     },
     async cancelWorker() {
@@ -76,7 +78,7 @@ function stubService() {
       return { delivered: true as const }
     },
   }
-  return { service, calls }
+  return { service, calls, sendInputs }
 }
 
 describe('tool registration', () => {
@@ -126,5 +128,25 @@ describe('tool registration', () => {
     await expect(
       tools.get('worker_report')!.execute({ text: 'hi' }, exec('router-1')),
     ).rejects.toMatchObject({ code: 'worker_not_owned' })
+  })
+
+  it('forwards the optional worker_send mode only when present', async () => {
+    const im = new FakeIm()
+    im.addRouter('im:dispatcher:lark', sid('router-1'))
+    const { service, sendInputs } = stubService()
+    const tools = register(service, im)
+    await tools
+      .get('worker_send')!
+      .execute({ session_id: 'w1', prompt: 'go' }, exec('router-1'))
+    await tools
+      .get('worker_send')!
+      .execute(
+        { session_id: 'w1', prompt: 'change course', mode: 'steer' },
+        exec('router-1'),
+      )
+    expect(sendInputs).toEqual([
+      { session_id: 'w1', prompt: 'go' },
+      { session_id: 'w1', prompt: 'change course', mode: 'steer' },
+    ])
   })
 })

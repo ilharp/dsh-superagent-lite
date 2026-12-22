@@ -205,7 +205,7 @@ export function applyTools(
       name: 'worker_send',
       host: 'independent',
       description:
-        "Send another prompt to a Worker created by this Router. The prompt is queued for the Worker's next turn; a cold Worker resumes to process it.",
+        "Send another prompt to a Worker created by this Router. mode 'queue' (default) queues the prompt for the Worker's next turn; mode 'steer' delivers it to a running Worker at its next step so it can correct course without finishing the current turn first. A cold or idle Worker starts a turn to process either mode.",
       parameters: {
         session_id: {
           type: 'string',
@@ -218,6 +218,12 @@ export function applyTools(
           required: true,
           description: 'The instruction to deliver to the Worker.',
         },
+        mode: {
+          type: 'string',
+          enum: ['queue', 'steer'] as const,
+          description:
+            "Optional delivery mode. 'queue' (default) appends a turn after the current one; 'steer' delivers the prompt at the running Worker's next step.",
+        },
       } satisfies ParameterSchemaSpec,
       output: { schema: acceptedOutput, render: renderJson },
       async execute(args, exec) {
@@ -226,6 +232,7 @@ export function applyTools(
           {
             session_id: args.session_id,
             prompt: args.prompt,
+            ...(args.mode === undefined ? {} : { mode: args.mode }),
           },
           router,
           String(exec.callId),

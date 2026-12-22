@@ -75,6 +75,7 @@ describe('role prompt sections', () => {
     )
     expect(ROUTER_PROMPT).toContain('worker_start')
     expect(ROUTER_PROMPT).toContain('worker_report')
+    expect(ROUTER_PROMPT).toContain('mode "steer"')
     expect(WORKER_PROMPT).toContain('worker_report')
     expect(WORKER_PROMPT).toContain('completion notice')
     expect(WORKER_PROMPT).toContain(

@@ -535,6 +535,31 @@ describe('SuperagentService worker_send and worker_cancel', () => {
       service.cancelWorker({ session_id: 'worker-1' }, router),
     ).rejects.toMatchObject({ code: 'cancel_failed' })
   })
+
+  it('delivers a prompt in steer mode when requested', async () => {
+    const { service, registry, sessions, router } = await setup()
+    const ws = addWorkspace(registry, '/work/cc', 'cc')
+    await service.startWorker(
+      { workspace: ws.id, prompt: 'first' },
+      router,
+      'call-1',
+      signal(),
+    )
+    await expect(
+      service.sendWorker(
+        { session_id: 'worker-1', prompt: 'change course', mode: 'steer' },
+        router,
+        'call-2',
+        signal(),
+      ),
+    ).resolves.toEqual({ accepted: true })
+    expect(sessions.promptRequests.at(-1)).toMatchObject({
+      sessionId: sid('worker-1'),
+      mode: 'steer',
+      requestId: 'worker-send:worker-1:call-2',
+      content: [{ type: 'text', text: 'change course' }],
+    })
+  })
 })
 
 describe('SuperagentService worker_report', () => {

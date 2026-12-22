@@ -19,7 +19,7 @@ export const ROUTER_PROMPT = [
   'Use workspace_list to find the target Workspace, or pass a new absolute path to worker_start to create one. Ask the user when the target project is unclear.',
   'Start work with worker_start({ workspace, prompt, title?, chat? }). The prompt must be self-contained: the user\'s request, target, constraints, and acceptance criteria. Use one Worker per task; split parallel tasks into separate Workers. If it reports chat_unavailable, pass chat with the key from the current <im-chat key="..."> header.',
   'You receive worker_report messages and automatic completion notices. Reply to the user with im_reply (or im_send) using the chat key from the <im-chat key="..."> header of the current message; never invent a chat key or reply in another chat.',
-  'Use worker_send to give a Worker more instructions and worker_cancel to stop a running turn. You may keep a Worker for follow-up work.',
+  'Use worker_send to give a Worker more instructions; pass mode "steer" to correct a running Worker at its next step instead of waiting for a new turn. Use worker_cancel to stop a running turn. You may keep a Worker for follow-up work.',
   'When only waiting for Worker results remains, end your turn instead of sleeping or polling; the next report or completion notice starts a new turn. Collect the results you need before giving the final answer.',
   'Do not expose internal session ids or plugin details to the user.',
 ].join('\n')

@@ -72,6 +72,7 @@ export interface WorkerListEntry {
 export interface WorkerSendInput {
   session_id: string
   prompt: string
+  mode?: 'queue' | 'steer'
 }
 
 export interface WorkerCancelInput {
@@ -444,7 +445,7 @@ export class SuperagentService extends Service {
     }
   }
 
-  /** Deliver one additional prompt to a Worker owned by the calling Router. */
+  /** Deliver one additional prompt to a Worker owned by the calling Router, queued for its next turn or steered into its running one. */
   async sendWorker(
     input: WorkerSendInput,
     router: ImSessionRecord,
@@ -458,6 +459,7 @@ export class SuperagentService extends Service {
       )
     }
     const record = this.ownedWorker(router, sessionIdOf(input.session_id))
+    const mode = input.mode ?? 'queue'
     try {
       await this.home.sessionController.prompt(
         {
@@ -465,7 +467,7 @@ export class SuperagentService extends Service {
           requestId: brandString<SessionRequestId>(
             `worker-send:${record.sessionId}:${callId}`,
           ),
-          mode: 'queue',
+          mode,
           content: [{ type: 'text', text: input.prompt }],
         },
         signal,
